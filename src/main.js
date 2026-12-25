@@ -254,8 +254,12 @@ for (let i = 0; i < 6; i++) {
 let houseGroup = null;
 let indoorLights = [];
 let lampBulbs = [];
+let colliders = [];
+let animatedDoors = [];
+let stairZones = [];
 let smokeAnchor = { enabled: false, x: 0, y: 0, z: 0 };
 let baseH = 0.35;
+let floorH = 3.2;
 
 function applyTimeOfDay(mode) {
   timeOfDay = mode;
@@ -290,8 +294,12 @@ function rebuildHouse() {
   houseGroup = built.root;
   indoorLights = built.indoorLights;
   lampBulbs = built.lampBulbs;
+  colliders = built.colliders || [];
+  animatedDoors = built.animatedDoors || [];
+  stairZones = built.stairZones || [];
   smokeAnchor = built.smokeAnchor;
   baseH = built.baseH;
+  floorH = built.floorH || 3.2;
   scene.add(houseGroup);
   applyTimeOfDay(timeOfDay);
 }
@@ -313,8 +321,32 @@ function resizeRenderer() {
   }
 }
 
+function hitsCollider(nx, nz, floorIdx) {
+  const r = 0.34;
+  for (const c of colliders) {
+    if (c.floor !== -1 && c.floor !== floorIdx) continue;
+    if (nx + r > c.minX && nx - r < c.maxX && nz + r > c.minZ && nz - r < c.maxZ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function updateDoors(dt) {
+  for (const d of animatedDoors) {
+    const sameFloor = viewMode !== 'orbit' && (currentFloor - 1 === d.floor);
+    const dist = Math.hypot(player.x - d.hingeX, player.z - d.hingeZ);
+    const shouldOpen = sameFloor && dist < 2.6;
+    const target = shouldOpen ? d.openAngle : d.closedAngle;
+    d.currentAngle += (target - d.currentAngle) * Math.min(1, dt * 7);
+    d.pivot.rotation.y = d.currentAngle;
+  }
+}
+
 function updatePlayer(dt) {
   player.moving = false;
+  const activeFloorIdx = currentFloor - 1;
+
   if (viewMode !== 'orbit') {
     const rotSpeed = 2.1;
     if (keys['q'] || keys['arrowleft']) player.yaw += rotSpeed * dt;
@@ -331,18 +363,48 @@ function updatePlayer(dt) {
       const cosY = Math.cos(player.yaw);
       const dx = (sinY * forward + cosY * strafe) * player.speed * dt;
       const dz = (cosY * forward - sinY * strafe) * player.speed * dt;
-      player.x = Math.max(-32, Math.min(32, player.x + dx));
-      player.z = Math.max(-32, Math.min(32, player.z + dz));
+
+      const tryX = Math.max(-32, Math.min(32, player.x + dx));
+      if (!hitsCollider(tryX, player.z, activeFloorIdx)) {
+        player.x = tryX;
+      }
+      const tryZ = Math.max(-32, Math.min(32, player.z + dz));
+      if (!hitsCollider(player.x, tryZ, activeFloorIdx)) {
+        player.z = tryZ;
+      }
+
       player.walkPhase += dt * 10;
       player.moving = true;
     }
   }
 
-  // Height: slightly elevated when inside house footprint
-  const W = Number(houseData.structure?.width) || 10;
-  const D = Number(houseData.structure?.depth) || 8;
-  const inside = Math.abs(player.x) < W / 2 + 0.3 && Math.abs(player.z) < D / 2 + 0.3;
-  player.y = (currentFloor > 1 || inside ? baseH : 0) + (currentFloor - 1) * 3.2;
+  // Check walkable stairs for automatic floor climbing
+  let onStairs = false;
+  for (const sz of stairZones) {
+    if (
+      player.x >= sz.minX && player.x <= sz.maxX &&
+      player.z <= sz.zStart + 0.35 && player.z >= sz.zEnd - 0.35 &&
+      (activeFloorIdx === sz.fromFloor || activeFloorIdx === sz.toFloor)
+    ) {
+      const t = Math.max(0, Math.min(1, (sz.zStart - player.z) / (sz.zStart - sz.zEnd)));
+      player.y = sz.yStart + t * (sz.yEnd - sz.yStart);
+      onStairs = true;
+      const nextFloor = t > 0.55 ? sz.toFloor + 1 : sz.fromFloor + 1;
+      if (nextFloor !== currentFloor) {
+        currentFloor = nextFloor;
+        syncUI();
+      }
+      break;
+    }
+  }
+
+  if (!onStairs) {
+    const W = Number(houseData.structure?.width) || 10;
+    const D = Number(houseData.structure?.depth) || 8;
+    const inside = Math.abs(player.x) < W / 2 + 0.3 && Math.abs(player.z) < D / 2 + 0.3;
+    const targetY = (currentFloor > 1 || inside ? baseH : 0) + (currentFloor - 1) * floorH;
+    player.y += (targetY - player.y) * Math.min(1, dt * 12);
+  }
 
   character.group.position.set(player.x, player.y, player.z);
   character.group.rotation.y = player.yaw;
@@ -378,6 +440,7 @@ function animate(now) {
   lastTime = now;
   resizeRenderer();
   updatePlayer(dt);
+  updateDoors(dt);
   updateSmoke(dt);
 
   if (viewMode === 'orbit') {

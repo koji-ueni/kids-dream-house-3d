@@ -44,20 +44,26 @@ function addBox(parent, w, h, d, mat, x, y, z, cast = true, receive = true) {
   return mesh;
 }
 
+function addCollider(colliders, cx, cz, w, d, floor) {
+  colliders.push({
+    minX: cx - w / 2,
+    maxX: cx + w / 2,
+    minZ: cz - d / 2,
+    maxZ: cz + d / 2,
+    floor
+  });
+}
+
 function createWindowAssembly(ww, wh, wallT, frameMat, glassMat) {
   const g = new THREE.Group();
   const bar = 0.09;
-  // Outer frame
   addBox(g, ww + bar * 2, bar, wallT + 0.08, frameMat, 0, wh / 2 + bar / 2, 0);
   addBox(g, ww + bar * 2, bar, wallT + 0.08, frameMat, 0, -wh / 2 - bar / 2, 0);
   addBox(g, bar, wh, wallT + 0.08, frameMat, -ww / 2 - bar / 2, 0, 0);
   addBox(g, bar, wh, wallT + 0.08, frameMat, ww / 2 + bar / 2, 0, 0);
-  // Sill
   addBox(g, ww + bar * 3, 0.08, wallT + 0.2, frameMat, 0, -wh / 2 - bar, 0.05);
-  // Mullions (crossbars)
   addBox(g, 0.05, wh, 0.05, frameMat, 0, 0, 0);
   addBox(g, ww, 0.05, 0.05, frameMat, 0, 0, 0);
-  // Glass pane
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), glassMat);
   glass.castShadow = false;
   glass.receiveShadow = false;
@@ -75,7 +81,6 @@ function createGableRoofMesh(W, H, D, roofMat, wallMat) {
   const angle = Math.atan2(H, halfW);
   const thick = 0.16;
 
-  // Left roof slope
   const leftSlope = new THREE.Mesh(new THREE.BoxGeometry(slopeLen + 0.15, thick, rd), roofMat);
   leftSlope.position.set(-halfW / 2, H / 2, 0);
   leftSlope.rotation.z = angle;
@@ -83,7 +88,6 @@ function createGableRoofMesh(W, H, D, roofMat, wallMat) {
   leftSlope.receiveShadow = true;
   group.add(leftSlope);
 
-  // Right roof slope
   const rightSlope = new THREE.Mesh(new THREE.BoxGeometry(slopeLen + 0.15, thick, rd), roofMat);
   rightSlope.position.set(halfW / 2, H / 2, 0);
   rightSlope.rotation.z = -angle;
@@ -91,7 +95,6 @@ function createGableRoofMesh(W, H, D, roofMat, wallMat) {
   rightSlope.receiveShadow = true;
   group.add(rightSlope);
 
-  // Front & back gable triangles
   const shape = new THREE.Shape();
   shape.moveTo(-W / 2, 0);
   shape.lineTo(W / 2, 0);
@@ -111,6 +114,9 @@ export function buildHouseScene(houseData, cutaway = false) {
   const root = new THREE.Group();
   const indoorLights = [];
   const lampBulbs = [];
+  const colliders = [];
+  const animatedDoors = [];
+  const stairZones = [];
   const smokeAnchor = { enabled: false, x: 0, y: 0, z: 0 };
 
   const st = houseData.structure || {};
@@ -119,7 +125,7 @@ export function buildHouseScene(houseData, cutaway = false) {
   const floors = Math.max(1, Math.min(3, Math.round(Number(st.floors) || 1)));
   const floorH = 3.2;
   const wallT = 0.28;
-  const baseH = 0.35; // Concrete foundation height
+  const baseH = 0.35;
   const cols = houseData.colors || {};
   const wallStyle = st.wallMaterial || 'plaster';
   const intStyle = INTERIOR_STYLES[houseData.interior?.style] || INTERIOR_STYLES.natural;
@@ -153,6 +159,10 @@ export function buildHouseScene(houseData, cutaway = false) {
     roughness: 0.65,
     metalness: 0.05
   });
+  const innerDoorMat = new THREE.MeshStandardMaterial({
+    color: intStyle.table,
+    roughness: 0.6
+  });
   const frameMat = new THREE.MeshStandardMaterial({
     color: cols.windowFrame || '#FFFFFF',
     roughness: 0.5,
@@ -177,6 +187,11 @@ export function buildHouseScene(houseData, cutaway = false) {
     color: '#b8bec5',
     roughness: 0.95
   });
+  const knobMat = new THREE.MeshStandardMaterial({
+    color: '#ffd166',
+    metalness: 0.8,
+    roughness: 0.25
+  });
 
   // Ground
   const groundMat = new THREE.MeshStandardMaterial({
@@ -196,7 +211,6 @@ export function buildHouseScene(houseData, cutaway = false) {
   const doorX = op.doorPosition === 'left' ? -W * 0.25 : op.doorPosition === 'right' ? W * 0.25 : 0;
   const pathMat = new THREE.MeshStandardMaterial({ map: sharedPathTex, roughness: 0.88 });
   addBox(root, 2.3, 0.06, 10, pathMat, doorX, 0.03, D / 2 + 5.2, false, true);
-  // Porch step
   addBox(root, 2.8, baseH * 0.55, 1.3, concreteMat, doorX, baseH * 0.275, D / 2 + 0.65);
 
   // Porch Light
@@ -205,12 +219,18 @@ export function buildHouseScene(houseData, cutaway = false) {
     emissive: '#ffb703',
     emissiveIntensity: 0.0
   });
-  const porchLamp = addBox(root, 0.22, 0.3, 0.22, porchBulbMat, doorX + 1.35, baseH + 2.25, D / 2 + 0.28, false, false);
+  addBox(root, 0.22, 0.3, 0.22, porchBulbMat, doorX + 1.35, baseH + 2.25, D / 2 + 0.28, false, false);
   lampBulbs.push(porchBulbMat);
   const porchLight = new THREE.PointLight('#ffcf70', 0, 10, 1.8);
   porchLight.position.set(doorX + 1.35, baseH + 2.1, D / 2 + 0.6);
   root.add(porchLight);
   indoorLights.push(porchLight);
+
+  // Stairwell geometry constants (along right wall)
+  const stairW = 1.25;
+  const stairX = W / 2 - wallT / 2 - stairW / 2 - 0.1;
+  const stairZStart = D * 0.22;   // bottom of stairs (+Z side)
+  const stairZEnd = -D * 0.28;    // top of stairs (-Z side)
 
   // Floors
   const visibleFloors = cutaway ? 1 : floors;
@@ -218,20 +238,45 @@ export function buildHouseScene(houseData, cutaway = false) {
     const y0 = baseH + f * floorH;
     const yMid = y0 + floorH / 2;
 
-    // Floor slab
-    addBox(root, W - 0.1, 0.14, D - 0.1, floorMat, 0, y0 + 0.07, 0, false, true);
+    // Floor slab (cut stairwell opening on upper floors so player can walk up seamlessly)
+    if (f === 0 || floors <= 1) {
+      addBox(root, W - 0.1, 0.14, D - 0.1, floorMat, 0, y0 + 0.07, 0, false, true);
+    } else {
+      const holeMinX = stairX - stairW / 2 - 0.15;
+      const leftSlabW = holeMinX - (-W / 2 + 0.05);
+      if (leftSlabW > 0.2) {
+        addBox(root, leftSlabW, 0.14, D - 0.1, floorMat, -W / 2 + 0.05 + leftSlabW / 2, y0 + 0.07, 0, false, true);
+      }
+      // Strip behind stairwell (-Z)
+      const rightStripW = (W / 2 - 0.05) - holeMinX;
+      const backLen = (stairZEnd - 0.1) - (-D / 2 + 0.05);
+      if (backLen > 0.2) {
+        addBox(root, rightStripW, 0.14, backLen, floorMat, holeMinX + rightStripW / 2, y0 + 0.07, -D / 2 + 0.05 + backLen / 2, false, true);
+      }
+      // Strip in front of stairwell (+Z)
+      const frontLen = (D / 2 - 0.05) - (stairZStart + 0.1);
+      if (frontLen > 0.2) {
+        addBox(root, rightStripW, 0.14, frontLen, floorMat, holeMinX + rightStripW / 2, y0 + 0.07, stairZStart + 0.1 + frontLen / 2, false, true);
+      }
+      // Safety railing along stairwell opening
+      addBox(root, 0.08, 0.9, Math.abs(stairZStart - stairZEnd), frameMat, holeMinX, y0 + 0.52, (stairZStart + stairZEnd) / 2);
+    }
 
+    // Exterior walls + colliders
     // Back wall (-Z)
     addBox(root, W, floorH, wallT, wallMat, 0, yMid, -D / 2);
     addBox(root, W - wallT * 2, floorH - 0.15, 0.04, innerWallMat, 0, yMid, -D / 2 + wallT * 0.53, false, true);
+    addCollider(colliders, 0, -D / 2, W, wallT + 0.2, f);
 
     // Left wall (-X)
     addBox(root, wallT, floorH, D, wallMat, -W / 2, yMid, 0);
     addBox(root, 0.04, floorH - 0.15, D - wallT * 2, innerWallMat, -W / 2 + wallT * 0.53, yMid, 0, false, true);
+    addCollider(colliders, -W / 2, 0, wallT + 0.2, D, f);
 
     // Right wall (+X)
     addBox(root, wallT, floorH, D, wallMat, W / 2, yMid, 0);
     addBox(root, 0.04, floorH - 0.15, D - wallT * 2, innerWallMat, W / 2 - wallT * 0.53, yMid, 0, false, true);
+    addCollider(colliders, W / 2, 0, wallT + 0.2, D, f);
 
     // Front wall (+Z)
     if (f === 0) {
@@ -242,8 +287,14 @@ export function buildHouseScene(houseData, cutaway = false) {
       const leftW = leftEnd - (-W / 2);
       const rightW = (W / 2) - rightStart;
 
-      if (leftW > 0.1) addBox(root, leftW, floorH, wallT, wallMat, -W / 2 + leftW / 2, yMid, D / 2);
-      if (rightW > 0.1) addBox(root, rightW, floorH, wallT, wallMat, rightStart + rightW / 2, yMid, D / 2);
+      if (leftW > 0.1) {
+        addBox(root, leftW, floorH, wallT, wallMat, -W / 2 + leftW / 2, yMid, D / 2);
+        addCollider(colliders, -W / 2 + leftW / 2, D / 2, leftW, wallT + 0.2, f);
+      }
+      if (rightW > 0.1) {
+        addBox(root, rightW, floorH, wallT, wallMat, rightStart + rightW / 2, yMid, D / 2);
+        addCollider(colliders, rightStart + rightW / 2, D / 2, rightW, wallT + 0.2, f);
+      }
       const topH = floorH - doorH;
       addBox(root, doorW, topH, wallT, wallMat, doorX, y0 + doorH + topH / 2, D / 2);
 
@@ -252,13 +303,70 @@ export function buildHouseScene(houseData, cutaway = false) {
       addBox(root, 0.14, doorH, wallT + 0.08, frameMat, rightStart, y0 + doorH / 2, D / 2);
       addBox(root, doorW + 0.16, 0.14, wallT + 0.08, frameMat, doorX, y0 + doorH, D / 2);
 
-      // Open door leaf (swung inside so character walks straight in)
-      addBox(root, 0.1, doorH - 0.08, doorW * 0.85, doorMat, leftEnd + 0.12, y0 + doorH / 2, D / 2 - doorW * 0.45);
-      const knobMat = new THREE.MeshStandardMaterial({ color: '#ffd166', metalness: 0.8, roughness: 0.25 });
-      addBox(root, 0.12, 0.12, 0.12, knobMat, leftEnd + 0.2, y0 + 1.05, D / 2 - doorW * 0.72);
+      // Animated Front Door (hinged on leftEnd)
+      const doorPivot = new THREE.Group();
+      doorPivot.position.set(leftEnd + 0.07, y0, D / 2);
+      const leafW = doorW - 0.14;
+      addBox(doorPivot, leafW, doorH - 0.08, 0.1, doorMat, leafW / 2, doorH / 2, 0);
+      addBox(doorPivot, 0.12, 0.12, 0.18, knobMat, leafW - 0.22, 1.05, 0);
+      root.add(doorPivot);
+      animatedDoors.push({
+        pivot: doorPivot,
+        hingeX: doorX,
+        hingeZ: D / 2,
+        closedAngle: 0,
+        openAngle: -Math.PI * 0.56, // swings inward
+        currentAngle: 0,
+        floor: 0
+      });
     } else {
       addBox(root, W, floorH, wallT, wallMat, 0, yMid, D / 2);
+      addCollider(colliders, 0, D / 2, W, wallT + 0.2, f);
     }
+
+    // Interior Partition Wall with Animated Interior Door!
+    // Place partition near center X (slightly left to keep room for stairwell on right)
+    const partX = -0.35;
+    const partDoorZ = 0.2;
+    const partDoorW = 1.45;
+    const partDoorH = 2.25;
+    const partT = 0.16;
+    const backSegLen = (partDoorZ - partDoorW / 2) - (-D / 2 + wallT / 2);
+    const frontSegLen = (D / 2 - wallT / 2) - (partDoorZ + partDoorW / 2);
+
+    if (backSegLen > 0.3) {
+      const bz = -D / 2 + wallT / 2 + backSegLen / 2;
+      addBox(root, partT, floorH, backSegLen, innerWallMat, partX, yMid, bz);
+      addCollider(colliders, partX, bz, partT + 0.15, backSegLen, f);
+    }
+    if (frontSegLen > 0.3) {
+      const fz = partDoorZ + partDoorW / 2 + frontSegLen / 2;
+      addBox(root, partT, floorH, frontSegLen, innerWallMat, partX, yMid, fz);
+      addCollider(colliders, partX, fz, partT + 0.15, frontSegLen, f);
+    }
+    // Lintel over interior door
+    addBox(root, partT, floorH - partDoorH, partDoorW, innerWallMat, partX, y0 + partDoorH + (floorH - partDoorH) / 2, partDoorZ);
+    // Interior door frame
+    addBox(root, partT + 0.06, partDoorH, 0.09, frameMat, partX, y0 + partDoorH / 2, partDoorZ - partDoorW / 2);
+    addBox(root, partT + 0.06, partDoorH, 0.09, frameMat, partX, y0 + partDoorH / 2, partDoorZ + partDoorW / 2);
+    addBox(root, partT + 0.06, 0.09, partDoorW + 0.1, frameMat, partX, y0 + partDoorH, partDoorZ);
+
+    // Animated Interior Door
+    const intDoorPivot = new THREE.Group();
+    intDoorPivot.position.set(partX, y0, partDoorZ - partDoorW / 2 + 0.05);
+    const intLeafW = partDoorW - 0.1;
+    addBox(intDoorPivot, 0.08, partDoorH - 0.06, intLeafW, innerDoorMat, 0, partDoorH / 2, intLeafW / 2);
+    addBox(intDoorPivot, 0.16, 0.1, 0.1, knobMat, 0, 1.0, intLeafW - 0.18);
+    root.add(intDoorPivot);
+    animatedDoors.push({
+      pivot: intDoorPivot,
+      hingeX: partX,
+      hingeZ: partDoorZ,
+      closedAngle: 0,
+      openAngle: Math.PI * 0.52,
+      currentAngle: 0,
+      floor: f
+    });
 
     // Balcony
     if (f === 1 && st.balcony) {
@@ -267,7 +375,6 @@ export function buildHouseScene(houseData, cutaway = false) {
       addBox(root, bw, 0.08, 0.08, frameMat, 0, y0 + 1.05, D / 2 + 1.94);
       addBox(root, 0.08, 0.08, 1.94, frameMat, -bw / 2, y0 + 1.05, D / 2 + 1.0);
       addBox(root, 0.08, 0.08, 1.94, frameMat, bw / 2, y0 + 1.05, D / 2 + 1.0);
-      // Glass balustrade
       const balGlass = new THREE.Mesh(new THREE.BoxGeometry(bw - 0.1, 0.85, 0.04), glassMat);
       balGlass.position.set(0, y0 + 0.58, D / 2 + 1.94);
       root.add(balGlass);
@@ -303,31 +410,33 @@ export function buildHouseScene(houseData, cutaway = false) {
       }
     }
 
-    // Ceiling pendant light
-    const bulbMat = new THREE.MeshStandardMaterial({
-      color: '#fff8e7',
-      emissive: '#ffcf70',
-      emissiveIntensity: 0.25
-    });
-    lampBulbs.push(bulbMat);
-    const shadeMat = new THREE.MeshStandardMaterial({ color: intStyle.accent, roughness: 0.4 });
-    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.45, 8), frameMat);
-    cord.position.set(0, y0 + floorH - 0.25, 0);
-    root.add(cord);
-    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.22, 16, 1, true), shadeMat);
-    shade.position.set(0, y0 + floorH - 0.52, 0);
-    root.add(shade);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), bulbMat);
-    bulb.position.set(0, y0 + floorH - 0.58, 0);
-    root.add(bulb);
+    // Ceiling pendant lights (one per room!)
+    for (const lx of [-W * 0.27, W * 0.22]) {
+      const bulbMat = new THREE.MeshStandardMaterial({
+        color: '#fff8e7',
+        emissive: '#ffcf70',
+        emissiveIntensity: 0.25
+      });
+      lampBulbs.push(bulbMat);
+      const shadeMat = new THREE.MeshStandardMaterial({ color: intStyle.accent, roughness: 0.4 });
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 8), frameMat);
+      cord.position.set(lx, y0 + floorH - 0.22, 0);
+      root.add(cord);
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.2, 16, 1, true), shadeMat);
+      shade.position.set(lx, y0 + floorH - 0.48, 0);
+      root.add(shade);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 12), bulbMat);
+      bulb.position.set(lx, y0 + floorH - 0.54, 0);
+      root.add(bulb);
 
-    const roomLight = new THREE.PointLight('#ffe2a8', 0.4, Math.max(W, D) * 1.4, 1.5);
-    roomLight.position.set(0, y0 + floorH - 0.75, 0);
-    root.add(roomLight);
-    indoorLights.push(roomLight);
+      const roomLight = new THREE.PointLight('#ffe2a8', 0.35, Math.max(W, D) * 1.1, 1.6);
+      roomLight.position.set(lx, y0 + floorH - 0.72, 0);
+      root.add(roomLight);
+      indoorLights.push(roomLight);
+    }
 
-    // Interior furniture
-    buildInterior(root, f, y0, W, D, intStyle, floors);
+    // Interior furniture + stairs
+    buildInterior(root, colliders, stairZones, f, y0, floorH, W, D, intStyle, floors, stairX, stairW, stairZStart, stairZEnd);
   }
 
   // Roof
@@ -393,10 +502,10 @@ export function buildHouseScene(houseData, cutaway = false) {
   // Garden
   buildGarden(root, W, D, gardenStyle);
 
-  return { root, indoorLights, lampBulbs, smokeAnchor, baseH };
+  return { root, indoorLights, lampBulbs, smokeAnchor, baseH, floorH, colliders, animatedDoors, stairZones };
 }
 
-function buildInterior(root, floorIdx, y0, W, D, st, totalFloors) {
+function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, st, totalFloors, stairX, stairW, stairZStart, stairZEnd) {
   const rugMat = new THREE.MeshStandardMaterial({ color: st.rug, roughness: 0.95 });
   const sofaMat = new THREE.MeshStandardMaterial({ color: st.sofa, roughness: 0.85 });
   const tableMat = new THREE.MeshStandardMaterial({ color: st.table, roughness: 0.55 });
@@ -404,55 +513,77 @@ function buildInterior(root, floorIdx, y0, W, D, st, totalFloors) {
   const accentMat = new THREE.MeshStandardMaterial({ color: st.accent, roughness: 0.5 });
   const whiteMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 });
 
-  // Rug
-  addBox(root, W * 0.42, 0.03, D * 0.36, rugMat, 0, y0 + 0.155, 0, false, true);
+  // Left room rug
+  addBox(root, W * 0.32, 0.03, D * 0.36, rugMat, -W * 0.27, y0 + 0.155, 0.1, false, true);
 
   if (floorIdx === 0) {
-    // Sofa with armrests & cushions
-    const sx = -W * 0.24, sz = -D * 0.22;
-    addBox(root, 2.4, 0.42, 0.95, sofaMat, sx, y0 + 0.35, sz);
-    addBox(root, 2.4, 0.52, 0.22, sofaMat, sx, y0 + 0.78, sz - 0.36);
-    addBox(root, 0.22, 0.52, 0.95, sofaMat, sx - 1.1, y0 + 0.55, sz);
-    addBox(root, 0.22, 0.52, 0.95, sofaMat, sx + 1.1, y0 + 0.55, sz);
-    // Coffee table
-    addBox(root, 1.35, 0.08, 0.72, tableMat, sx, y0 + 0.55, sz + 1.25);
-    addBox(root, 0.08, 0.4, 0.08, tableMat, sx - 0.58, y0 + 0.35, sz + 0.95);
-    addBox(root, 0.08, 0.4, 0.08, tableMat, sx + 0.58, y0 + 0.35, sz + 0.95);
-    addBox(root, 0.08, 0.4, 0.08, tableMat, sx - 0.58, y0 + 0.35, sz + 1.55);
-    addBox(root, 0.08, 0.4, 0.08, tableMat, sx + 0.58, y0 + 0.35, sz + 1.55);
+    // Left room: Living room (Sofa + Table + Bookshelf)
+    const sx = -W * 0.28, sz = -D * 0.25;
+    addBox(root, 2.2, 0.42, 0.9, sofaMat, sx, y0 + 0.35, sz);
+    addBox(root, 2.2, 0.52, 0.22, sofaMat, sx, y0 + 0.78, sz - 0.34);
+    addBox(root, 0.22, 0.52, 0.9, sofaMat, sx - 1.0, y0 + 0.55, sz);
+    addBox(root, 0.22, 0.52, 0.9, sofaMat, sx + 1.0, y0 + 0.55, sz);
+    addCollider(colliders, sx, sz, 2.2, 0.9, floorIdx);
 
-    // Kitchen
-    const kx = W * 0.24, kz = -D * 0.32;
-    addBox(root, 2.3, 0.85, 0.82, whiteMat, kx, y0 + 0.57, kz);
-    addBox(root, 2.38, 0.07, 0.88, tableMat, kx, y0 + 1.02, kz);
-    // Sink
+    addBox(root, 1.25, 0.08, 0.68, tableMat, sx, y0 + 0.55, sz + 1.15);
+    addBox(root, 0.08, 0.4, 0.08, tableMat, sx - 0.52, y0 + 0.35, sz + 0.88);
+    addBox(root, 0.08, 0.4, 0.08, tableMat, sx + 0.52, y0 + 0.35, sz + 0.88);
+    addBox(root, 0.08, 0.4, 0.08, tableMat, sx - 0.52, y0 + 0.35, sz + 1.42);
+    addBox(root, 0.08, 0.4, 0.08, tableMat, sx + 0.52, y0 + 0.35, sz + 1.42);
+    addCollider(colliders, sx, sz + 1.15, 1.25, 0.68, floorIdx);
+
+    addBox(root, 0.45, 1.75, 1.45, tableMat, -W / 2 + 0.46, y0 + 1.02, D * 0.16);
+    addCollider(colliders, -W / 2 + 0.46, D * 0.16, 0.5, 1.45, floorIdx);
+
+    // Right room: Kitchen along back wall
+    const kx = W * 0.15, kz = -D / 2 + 0.65;
+    addBox(root, 2.2, 0.85, 0.78, whiteMat, kx, y0 + 0.57, kz);
+    addBox(root, 2.28, 0.07, 0.84, tableMat, kx, y0 + 1.02, kz);
     const metalMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.7, roughness: 0.25 });
-    addBox(root, 0.65, 0.04, 0.48, metalMat, kx - 0.4, y0 + 1.06, kz);
-    // Fridge
-    addBox(root, 0.85, 1.85, 0.85, accentMat, kx + 1.65, y0 + 1.06, kz);
+    addBox(root, 0.6, 0.04, 0.45, metalMat, kx - 0.35, y0 + 1.06, kz);
+    addCollider(colliders, kx, kz, 2.2, 0.8, floorIdx);
 
-    // Bookshelf
-    addBox(root, 0.45, 1.75, 1.45, tableMat, -W / 2 + 0.46, y0 + 1.02, D * 0.12);
-
-    // Stairs
-    if (totalFloors > 1) {
-      for (let s = 0; s < 6; s++) {
-        addBox(root, 1.05, 0.45, 0.5, tableMat, W / 2 - 0.85, y0 + 0.32 + s * 0.48, D * 0.12 - s * 0.46);
-      }
-    }
+    addBox(root, 0.82, 1.85, 0.82, accentMat, kx + 1.55, y0 + 1.06, kz);
+    addCollider(colliders, kx + 1.55, kz, 0.85, 0.85, floorIdx);
   } else {
-    // Bed
-    const bx = -W * 0.24, bz = -D * 0.2;
-    addBox(root, 2.1, 0.42, 1.5, bedMat, bx, y0 + 0.36, bz);
-    addBox(root, 0.45, 0.16, 1.05, whiteMat, bx - 0.72, y0 + 0.64, bz);
-    // Desk
-    const dx = W * 0.24, dz = -D * 0.24;
-    addBox(root, 1.55, 0.08, 0.78, tableMat, dx, y0 + 0.78, dz);
-    addBox(root, 0.1, 0.64, 0.7, tableMat, dx - 0.68, y0 + 0.46, dz);
-    addBox(root, 0.1, 0.64, 0.7, tableMat, dx + 0.68, y0 + 0.46, dz);
-    // Toy blocks
-    addBox(root, 0.45, 0.45, 0.45, accentMat, 0.5, y0 + 0.38, D * 0.18);
-    addBox(root, 0.45, 0.45, 0.45, sofaMat, 1.05, y0 + 0.38, D * 0.22);
+    // Left room: Bedroom
+    const bx = -W * 0.28, bz = -D * 0.22;
+    addBox(root, 2.0, 0.42, 1.45, bedMat, bx, y0 + 0.36, bz);
+    addBox(root, 0.42, 0.16, 1.0, whiteMat, bx - 0.68, y0 + 0.64, bz);
+    addCollider(colliders, bx, bz, 2.0, 1.45, floorIdx);
+
+    // Right room: Desk + Toy blocks
+    const dx = W * 0.14, dz = -D * 0.26;
+    addBox(root, 1.45, 0.08, 0.75, tableMat, dx, y0 + 0.78, dz);
+    addBox(root, 0.1, 0.64, 0.68, tableMat, dx - 0.64, y0 + 0.46, dz);
+    addBox(root, 0.1, 0.64, 0.68, tableMat, dx + 0.64, y0 + 0.46, dz);
+    addCollider(colliders, dx, dz, 1.45, 0.75, floorIdx);
+
+    addBox(root, 0.45, 0.45, 0.45, accentMat, W * 0.1, y0 + 0.38, D * 0.22);
+    addBox(root, 0.45, 0.45, 0.45, sofaMat, W * 0.18, y0 + 0.38, D * 0.25);
+  }
+
+  // Walkable Stairs to next floor!
+  if (floorIdx < totalFloors - 1) {
+    const steps = 10;
+    const stepH = floorH / steps;
+    const totalZ = stairZStart - stairZEnd;
+    const stepD = totalZ / steps;
+    for (let s = 0; s < steps; s++) {
+      const sz = stairZStart - (s + 0.5) * stepD;
+      const sy = y0 + (s + 0.5) * stepH;
+      addBox(root, stairW, stepH, stepD + 0.04, tableMat, stairX, sy, sz);
+    }
+    stairZones.push({
+      minX: stairX - stairW / 2 - 0.15,
+      maxX: stairX + stairW / 2 + 0.15,
+      zStart: stairZStart,
+      zEnd: stairZEnd,
+      yStart: y0,
+      yEnd: y0 + floorH,
+      fromFloor: floorIdx,
+      toFloor: floorIdx + 1
+    });
   }
 }
 
@@ -531,7 +662,6 @@ function buildGarden(root, W, D, style) {
     });
     addBox(root, 5.4, 0.16, 7.8, deckMat, px, 0.08, pz, false, true);
     addBox(root, 4.5, 0.14, 6.9, waterMat, px, 0.12, pz, false, true);
-    // Beach umbrella
     const poleMat = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 0.4, roughness: 0.3 });
     const umbMat = new THREE.MeshStandardMaterial({ color: '#ff595e', roughness: 0.7 });
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 8), poleMat);
