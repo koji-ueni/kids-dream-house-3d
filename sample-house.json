@@ -1,0 +1,37 @@
+{
+  "title": "にじいろのさんかくおうち",
+  "description": "あかい三角屋根と煙突、お花がいっぱいの元気なおうち",
+  "structure": {
+    "width": 10,
+    "depth": 8,
+    "floors": 2,
+    "roofType": "gable",
+    "chimney": true,
+    "balcony": true
+  },
+  "openings": {
+    "doorPosition": "center",
+    "doorStyle": "arch",
+    "windows": [
+      { "side": "front", "floor": 1, "count": 2, "shape": "square" },
+      { "side": "front", "floor": 2, "count": 3, "shape": "round" },
+      { "side": "left", "floor": 1, "count": 2, "shape": "square" },
+      { "side": "right", "floor": 1, "count": 2, "shape": "square" },
+      { "side": "back", "floor": 1, "count": 2, "shape": "square" }
+    ]
+  },
+  "colors": {
+    "wall": "#FFF4D9",
+    "roof": "#E85A4F",
+    "door": "#8D5524",
+    "windowFrame": "#FFFFFF"
+  },
+  "interior": {
+    "style": "natural",
+    "rooms": ["living", "kitchen", "bedroom", "playroom"]
+  },
+  "garden": {
+    "style": "flower",
+    "extras": ["trees", "flowers", "fence", "pathway"]
+  }
+}
