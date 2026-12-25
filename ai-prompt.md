@@ -21,9 +21,10 @@ ChatGPT、Gemini、Claude などの画像対応AIに**子どもが描いた家�
   "structure": {
     "width": 10,          // 横幅: 6〜16 の数値
     "depth": 8,           // 奥行き: 6〜14 の数値
-    "floors": 2,          // 階数: 1〜3 の整数
-    "roofType": "gable",  // "gable"(三角屋根) | "pyramid"(とんがり屋根) | "flat"(平屋根) | "castle"(お城風)
-    "chimney": true,      // 煙突の有無: true | false
+    "floors": 2,              // 階数: 1〜3 の整数
+    "roofType": "gable",      // "gable"(三角屋根) | "pyramid"(とんがり屋根) | "flat"(平屋根) | "castle"(お城風)
+    "wallMaterial": "plaster",// "plaster"(塗り壁) | "brick"(レンガ) | "wood"(木目)
+    "chimney": true,          // 煙突の有無: true | false
     "balcony": true       // バルコニーの有無: true | false
   },
   "openings": {
