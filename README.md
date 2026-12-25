@@ -26,3 +26,24 @@
 - `index.html` — アプリ本体（WebGL 3Dエンジン内蔵・単体動作）
 - `ai-prompt.md` — 外部AIに貼り付ける用のプロンプト
 - `sample-house.json` — サンプルの家JSONデータ
+- `.github/workflows/deploy-cloudflare-pages.yml` — Cloudflare Pages 自動デプロイ用 GitHub Actions ワークフロー
+
+## Cloudflare Pages への自動デプロイ
+
+`main` ブランチへのプッシュ時に自動で Cloudflare Pages へデプロイされるワークフロー（`.github/workflows/deploy-cloudflare-pages.yml`）が含まれています。
+
+### 方法1: GitHub Actions を使う場合
+1. Cloudflare で Pages プロジェクト（デフォルト名: `kids-dream-house-3d`）を作成します。
+2. GitHub リポジトリの **Settings → Secrets and variables → Actions** に以下を登録します：
+   - **Secrets**:
+     - `CLOUDFLARE_API_TOKEN`（Cloudflare Pages: Edit 権限付き API トークン）
+     - `CLOUDFLARE_ACCOUNT_ID`（Cloudflare アカウント ID）
+   - **Variables（任意）**:
+     - `CLOUDFLARE_PAGES_PROJECT`（プロジェクト名を変更したい場合のみ）
+3. `main` にプッシュ（または Actions タブから手動実行）すると自動デプロイされます。
+
+### 方法2: Cloudflare ダッシュボードから直接 Git 連携する場合
+- **Framework preset**: `None`
+- **Build command**: （空欄）
+- **Build output directory**: `.`
+
