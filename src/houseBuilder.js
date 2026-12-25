@@ -6,6 +6,15 @@ import {
   createGrassTexture,
   createStonePathTexture
 } from './textures.js';
+import {
+  createDetailedSofa,
+  createTVUnit,
+  createPottedPlant,
+  createDetailedBookshelf,
+  createDetailedKitchen,
+  createDetailedBed,
+  createMailbox
+} from './furniture.js';
 
 export const INTERIOR_STYLES = {
   natural: {
@@ -509,22 +518,20 @@ function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, 
   const rugMat = new THREE.MeshStandardMaterial({ color: st.rug, roughness: 0.95 });
   const sofaMat = new THREE.MeshStandardMaterial({ color: st.sofa, roughness: 0.85 });
   const tableMat = new THREE.MeshStandardMaterial({ color: st.table, roughness: 0.55 });
-  const bedMat = new THREE.MeshStandardMaterial({ color: st.bed, roughness: 0.85 });
   const accentMat = new THREE.MeshStandardMaterial({ color: st.accent, roughness: 0.5 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 });
 
   // Left room rug
   addBox(root, W * 0.32, 0.03, D * 0.36, rugMat, -W * 0.27, y0 + 0.155, 0.1, false, true);
 
   if (floorIdx === 0) {
-    // Left room: Living room (Sofa + Table + Bookshelf)
+    // Left room: Living room (Detailed Sofa + Coffee Table + TV Unit + Bookshelf + Plant)
     const sx = -W * 0.28, sz = -D * 0.25;
-    addBox(root, 2.2, 0.42, 0.9, sofaMat, sx, y0 + 0.35, sz);
-    addBox(root, 2.2, 0.52, 0.22, sofaMat, sx, y0 + 0.78, sz - 0.34);
-    addBox(root, 0.22, 0.52, 0.9, sofaMat, sx - 1.0, y0 + 0.55, sz);
-    addBox(root, 0.22, 0.52, 0.9, sofaMat, sx + 1.0, y0 + 0.55, sz);
-    addCollider(colliders, sx, sz, 2.2, 0.9, floorIdx);
+    const sofa = createDetailedSofa(st.sofa, st.accent, st.table);
+    sofa.position.set(sx, y0 + 0.14, sz);
+    root.add(sofa);
+    addCollider(colliders, sx, sz, 2.25, 0.92, floorIdx);
 
+    // Coffee table
     addBox(root, 1.25, 0.08, 0.68, tableMat, sx, y0 + 0.55, sz + 1.15);
     addBox(root, 0.08, 0.4, 0.08, tableMat, sx - 0.52, y0 + 0.35, sz + 0.88);
     addBox(root, 0.08, 0.4, 0.08, tableMat, sx + 0.52, y0 + 0.35, sz + 0.88);
@@ -532,25 +539,42 @@ function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, 
     addBox(root, 0.08, 0.4, 0.08, tableMat, sx + 0.52, y0 + 0.35, sz + 1.42);
     addCollider(colliders, sx, sz + 1.15, 1.25, 0.68, floorIdx);
 
-    addBox(root, 0.45, 1.75, 1.45, tableMat, -W / 2 + 0.46, y0 + 1.02, D * 0.16);
+    // TV unit facing sofa
+    const tv = createTVUnit(st.table);
+    tv.position.set(sx, y0 + 0.14, D / 2 - 0.55);
+    tv.rotation.y = Math.PI;
+    root.add(tv);
+    addCollider(colliders, sx, D / 2 - 0.55, 1.7, 0.45, floorIdx);
+
+    // Potted plant in corner
+    const plant = createPottedPlant();
+    plant.position.set(-W / 2 + 0.65, y0 + 0.14, -D / 2 + 0.65);
+    root.add(plant);
+
+    // Detailed Bookshelf with colorful books
+    const shelf = createDetailedBookshelf(st.table);
+    shelf.position.set(-W / 2 + 0.44, y0 + 0.14, D * 0.16);
+    root.add(shelf);
     addCollider(colliders, -W / 2 + 0.46, D * 0.16, 0.5, 1.45, floorIdx);
 
-    // Right room: Kitchen along back wall
+    // Right room: Detailed Kitchen + Fridge
     const kx = W * 0.15, kz = -D / 2 + 0.65;
-    addBox(root, 2.2, 0.85, 0.78, whiteMat, kx, y0 + 0.57, kz);
-    addBox(root, 2.28, 0.07, 0.84, tableMat, kx, y0 + 1.02, kz);
-    const metalMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.7, roughness: 0.25 });
-    addBox(root, 0.6, 0.04, 0.45, metalMat, kx - 0.35, y0 + 1.06, kz);
-    addCollider(colliders, kx, kz, 2.2, 0.8, floorIdx);
-
-    addBox(root, 0.82, 1.85, 0.82, accentMat, kx + 1.55, y0 + 1.06, kz);
-    addCollider(colliders, kx + 1.55, kz, 0.85, 0.85, floorIdx);
+    const kitchen = createDetailedKitchen(st.table, st.accent);
+    kitchen.position.set(kx, y0 + 0.14, kz);
+    root.add(kitchen);
+    addCollider(colliders, kx, kz, 2.25, 0.8, floorIdx);
+    addCollider(colliders, kx + 1.56, kz, 0.85, 0.85, floorIdx);
   } else {
-    // Left room: Bedroom
+    // Left room: Detailed Bedroom + Plant
     const bx = -W * 0.28, bz = -D * 0.22;
-    addBox(root, 2.0, 0.42, 1.45, bedMat, bx, y0 + 0.36, bz);
-    addBox(root, 0.42, 0.16, 1.0, whiteMat, bx - 0.68, y0 + 0.64, bz);
-    addCollider(colliders, bx, bz, 2.0, 1.45, floorIdx);
+    const bed = createDetailedBed(st.bed, st.table);
+    bed.position.set(bx, y0 + 0.14, bz);
+    root.add(bed);
+    addCollider(colliders, bx, bz, 2.08, 1.52, floorIdx);
+
+    const plant = createPottedPlant();
+    plant.position.set(-W / 2 + 0.65, y0 + 0.14, D / 2 - 0.65);
+    root.add(plant);
 
     // Right room: Desk + Toy blocks
     const dx = W * 0.14, dz = -D * 0.26;
@@ -625,9 +649,37 @@ function addFlower(root, x, z, color) {
 }
 
 function buildGarden(root, W, D, style) {
+  // Mailbox next to front pathway
+  const mb = createMailbox();
+  mb.position.set(1.85, 0, D / 2 + 5.8);
+  root.add(mb);
+
   if (style === 'none') return;
   const fx = W / 2 + 3.2;
   const fz = D / 2 + 3.2;
+
+  // White picket fence around yard perimeter (leaving front walkway open)
+  const fenceMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 });
+  const halfFX = W / 2 + 7.5;
+  const halfFZ = D / 2 + 7.5;
+  for (let x = -halfFX; x <= halfFX; x += 1.2) {
+    // Back fence
+    addBox(root, 0.1, 0.85, 0.08, fenceMat, x, 0.425, -halfFZ, true, false);
+    // Front fence (skip walkway entrance)
+    if (Math.abs(x) > 2.2) {
+      addBox(root, 0.1, 0.85, 0.08, fenceMat, x, 0.425, halfFZ, true, false);
+    }
+  }
+  addBox(root, halfFX * 2, 0.08, 0.06, fenceMat, 0, 0.62, -halfFZ, false, false);
+  addBox(root, halfFX * 2, 0.08, 0.06, fenceMat, 0, 0.28, -halfFZ, false, false);
+  addBox(root, halfFX - 2.2, 0.08, 0.06, fenceMat, -(halfFX + 2.2) / 2, 0.62, halfFZ, false, false);
+  addBox(root, halfFX - 2.2, 0.08, 0.06, fenceMat, (halfFX + 2.2) / 2, 0.62, halfFZ, false, false);
+  for (let z = -halfFZ; z <= halfFZ; z += 1.2) {
+    addBox(root, 0.08, 0.85, 0.1, fenceMat, -halfFX, 0.425, z, true, false);
+    addBox(root, 0.08, 0.85, 0.1, fenceMat, halfFX, 0.425, z, true, false);
+  }
+  addBox(root, 0.06, 0.08, halfFZ * 2, fenceMat, -halfFX, 0.62, 0, false, false);
+  addBox(root, 0.06, 0.08, halfFZ * 2, fenceMat, halfFX, 0.62, 0, false, false);
 
   if (style === 'flower') {
     const palette = ['#ff595e', '#ffca3a', '#ff85b3', '#c77dff', '#ff924c'];

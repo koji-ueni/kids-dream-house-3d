@@ -261,11 +261,86 @@ let smokeAnchor = { enabled: false, x: 0, y: 0, z: 0 };
 let baseH = 0.35;
 let floorH = 3.2;
 
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+pmremGenerator.compileEquirectangularShader();
+const envCache = {};
+
+function getSkyAndEnv(mode) {
+  if (envCache[mode]) return envCache[mode];
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  if (mode === 'sunset') {
+    g.addColorStop(0.0, '#1d3557');
+    g.addColorStop(0.35, '#e76f51');
+    g.addColorStop(0.52, '#f4a261');
+    g.addColorStop(0.62, '#e9c46a');
+    g.addColorStop(1.0, '#3d405b');
+  } else if (mode === 'night') {
+    g.addColorStop(0.0, '#020617');
+    g.addColorStop(0.45, '#0f172a');
+    g.addColorStop(0.58, '#1e293b');
+    g.addColorStop(1.0, '#0f172a');
+  } else {
+    g.addColorStop(0.0, '#219ebc');
+    g.addColorStop(0.42, '#8ecae6');
+    g.addColorStop(0.54, '#e0f2fe');
+    g.addColorStop(0.62, '#b7e4c7');
+    g.addColorStop(1.0, '#52b788');
+  }
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 256);
+
+  if (mode === 'night') {
+    // Stars + Moon
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 90; i++) {
+      const sx = (i * 79) % 512;
+      const sy = (i * 37) % 110;
+      const r = (i % 3 === 0) ? 1.4 : 0.8;
+      ctx.fillRect(sx, sy, r, r);
+    }
+    ctx.beginPath();
+    ctx.arc(370, 62, 11, 0, Math.PI * 2);
+    ctx.fillStyle = '#fef9c3';
+    ctx.fill();
+  } else {
+    // Soft sun glow + fluffy clouds
+    const sunX = mode === 'sunset' ? 120 : 380;
+    const sunY = mode === 'sunset' ? 112 : 58;
+    const rg = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 38);
+    rg.addColorStop(0, 'rgba(255,252,230,0.95)');
+    rg.addColorStop(1, 'rgba(255,252,230,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(sunX - 40, sunY - 40, 80, 80);
+
+    ctx.fillStyle = mode === 'sunset' ? 'rgba(255, 220, 190, 0.32)' : 'rgba(255, 255, 255, 0.55)';
+    for (let i = 0; i < 12; i++) {
+      const cx = (i * 53 + 20) % 512;
+      const cy = 55 + (i % 4) * 16;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 26, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const bgTex = new THREE.CanvasTexture(c);
+  bgTex.mapping = THREE.EquirectangularReflectionMapping;
+  bgTex.colorSpace = THREE.SRGBColorSpace;
+  const envTex = pmremGenerator.fromEquirectangular(bgTex).texture;
+  envCache[mode] = { bgTex, envTex };
+  return envCache[mode];
+}
+
 function applyTimeOfDay(mode) {
   timeOfDay = mode;
   const p = TIME_PRESETS[mode] || TIME_PRESETS.day;
-  scene.background = new THREE.Color(p.sky);
-  scene.fog = new THREE.Fog(p.fog, 32, 95);
+  const { bgTex, envTex } = getSkyAndEnv(mode);
+  scene.background = bgTex;
+  scene.environment = envTex;
+  scene.fog = new THREE.Fog(p.fog, 36, 105);
   sunLight.color.set(p.sunColor);
   sunLight.intensity = p.sunIntensity;
   sunLight.position.set(...p.sunPos);
