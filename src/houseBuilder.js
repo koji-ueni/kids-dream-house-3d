@@ -13,7 +13,8 @@ import {
   createDetailedBookshelf,
   createDetailedKitchen,
   createDetailedBed,
-  createMailbox
+  createMailbox,
+  createFurnitureByType
 } from './furniture.js';
 
 export const INTERIOR_STYLES = {
@@ -39,7 +40,7 @@ export const INTERIOR_STYLES = {
   }
 };
 
-const sharedGrassTex = createGrassTexture();
+export const sharedGrassTex = createGrassTexture();
 const sharedPathTex = createStonePathTexture();
 const sharedFloorTex = createWoodFloorTexture();
 const sharedRoofTex = createRoofTextures();
@@ -53,30 +54,57 @@ function addBox(parent, w, h, d, mat, x, y, z, cast = true, receive = true) {
   return mesh;
 }
 
-function addCollider(colliders, cx, cz, w, d, floor) {
+function addCollider(colliders, cx, cz, w, d, floor, offsetX = 0) {
   colliders.push({
-    minX: cx - w / 2,
-    maxX: cx + w / 2,
+    minX: offsetX + cx - w / 2,
+    maxX: offsetX + cx + w / 2,
     minZ: cz - d / 2,
     maxZ: cz + d / 2,
     floor
   });
 }
 
-function createWindowAssembly(ww, wh, wallT, frameMat, glassMat) {
+function createWindowAssembly(ww, wh, wallT, frameMat, glassMat, backingMat) {
   const g = new THREE.Group();
   const bar = 0.09;
-  addBox(g, ww + bar * 2, bar, wallT + 0.08, frameMat, 0, wh / 2 + bar / 2, 0);
-  addBox(g, ww + bar * 2, bar, wallT + 0.08, frameMat, 0, -wh / 2 - bar / 2, 0);
-  addBox(g, bar, wh, wallT + 0.08, frameMat, -ww / 2 - bar / 2, 0, 0);
-  addBox(g, bar, wh, wallT + 0.08, frameMat, ww / 2 + bar / 2, 0, 0);
-  addBox(g, ww + bar * 3, 0.08, wallT + 0.2, frameMat, 0, -wh / 2 - bar, 0.05);
-  addBox(g, 0.05, wh, 0.05, frameMat, 0, 0, 0);
-  addBox(g, ww, 0.05, 0.05, frameMat, 0, 0, 0);
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), glassMat);
-  glass.castShadow = false;
-  glass.receiveShadow = false;
-  g.add(glass);
+  const depth = wallT + 0.1;
+  // Outer recessed frame
+  addBox(g, ww + bar * 2, bar, depth, frameMat, 0, wh / 2 + bar / 2, 0);
+  addBox(g, ww + bar * 2, bar, depth, frameMat, 0, -wh / 2 - bar / 2, 0);
+  addBox(g, bar, wh, depth, frameMat, -ww / 2 - bar / 2, 0, 0);
+  addBox(g, bar, wh, depth, frameMat, ww / 2 + bar / 2, 0, 0);
+  // Sill
+  addBox(g, ww + bar * 3, 0.08, depth + 0.14, frameMat, 0, -wh / 2 - bar, 0.05);
+  // Inner dark depth backing (glows warmly at night!)
+  const back = new THREE.Mesh(new THREE.BoxGeometry(ww, wh, wallT + 0.02), backingMat);
+  g.add(back);
+  // Mullions (crossbars) slightly in front of glass
+  addBox(g, 0.045, wh, 0.04, frameMat, 0, 0, wallT / 2 + 0.035);
+  addBox(g, ww, 0.045, 0.04, frameMat, 0, 0, wallT / 2 + 0.035);
+  // Reflective glass pane on outside & inside
+  const glassOut = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), glassMat);
+  glassOut.position.z = wallT / 2 + 0.025;
+  g.add(glassOut);
+  const glassIn = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), glassMat);
+  glassIn.position.z = -(wallT / 2 + 0.025);
+  glassIn.rotation.y = Math.PI;
+  g.add(glassIn);
+  // Diagonal glass reflection glint strips
+  const glintMat = new THREE.MeshBasicMaterial({
+    color: '#ffffff',
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false
+  });
+  const glint1 = new THREE.Mesh(new THREE.PlaneGeometry(ww * 0.16, wh * 0.85), glintMat);
+  glint1.position.set(-ww * 0.16, 0, wallT / 2 + 0.032);
+  glint1.rotation.z = -0.45;
+  g.add(glint1);
+  const glint2 = new THREE.Mesh(new THREE.PlaneGeometry(ww * 0.06, wh * 0.75), glintMat);
+  glint2.position.set(ww * 0.06, 0, wallT / 2 + 0.032);
+  glint2.rotation.z = -0.45;
+  g.add(glint2);
+
   return g;
 }
 
@@ -119,8 +147,9 @@ function createGableRoofMesh(W, H, D, roofMat, wallMat) {
   return group;
 }
 
-export function buildHouseScene(houseData, cutaway = false) {
+export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
   const root = new THREE.Group();
+  root.position.x = offsetX;
   const indoorLights = [];
   const lampBulbs = [];
   const colliders = [];
@@ -174,18 +203,27 @@ export function buildHouseScene(houseData, cutaway = false) {
   });
   const frameMat = new THREE.MeshStandardMaterial({
     color: cols.windowFrame || '#FFFFFF',
-    roughness: 0.5,
-    metalness: 0.1
+    roughness: 0.45,
+    metalness: 0.15
   });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: '#bde8f5',
+    color: '#c8f0ff',
     transparent: true,
-    opacity: 0.42,
-    roughness: 0.08,
-    metalness: 0.1,
-    reflectivity: 0.9,
-    side: THREE.DoubleSide
+    opacity: 0.52,
+    roughness: 0.04,
+    metalness: 0.18,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    reflectivity: 1.0,
+    envMapIntensity: 2.2
   });
+  const backingMat = new THREE.MeshStandardMaterial({
+    color: '#1e293b',
+    emissive: '#ffcf70',
+    emissiveIntensity: 0.12,
+    roughness: 0.6
+  });
+  lampBulbs.push(backingMat);
   const floorMat = new THREE.MeshStandardMaterial({
     color: intStyle.floor,
     map: sharedFloorTex,
@@ -201,17 +239,6 @@ export function buildHouseScene(houseData, cutaway = false) {
     metalness: 0.8,
     roughness: 0.25
   });
-
-  // Ground
-  const groundMat = new THREE.MeshStandardMaterial({
-    map: sharedGrassTex,
-    roughness: 0.96,
-    metalness: 0.0
-  });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), groundMat);
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  root.add(ground);
 
   // Foundation
   addBox(root, W + 0.3, baseH, D + 0.3, concreteMat, 0, baseH / 2, 0);
@@ -402,7 +429,7 @@ export function buildHouseScene(houseData, cutaway = false) {
         const wy = y0 + 1.65;
         const ww = w.shape === 'round' ? 1.05 : 1.2;
         const wh = w.shape === 'arch' ? 1.35 : 1.05;
-        const win = createWindowAssembly(ww, wh, wallT, frameMat, glassMat);
+        const win = createWindowAssembly(ww, wh, wallT, frameMat, glassMat, backingMat);
         if (w.side === 'front') {
           win.position.set(offset, wy, D / 2);
         } else if (w.side === 'back') {
@@ -508,10 +535,38 @@ export function buildHouseScene(houseData, cutaway = false) {
     }
   }
 
+  // User-placed custom furniture
+  if (Array.isArray(houseData.customFurniture)) {
+    for (const item of houseData.customFurniture) {
+      const mesh = createFurnitureByType(item.type, intStyle);
+      mesh.position.set(item.x, item.y, item.z);
+      mesh.rotation.y = item.rotY || 0;
+      root.add(mesh);
+    }
+  }
+
   // Garden
   buildGarden(root, W, D, gardenStyle);
 
-  return { root, indoorLights, lampBulbs, smokeAnchor, baseH, floorH, colliders, animatedDoors, stairZones };
+  // Shift world-space metadata by offsetX for multi-house support
+  if (offsetX !== 0) {
+    for (const c of colliders) {
+      c.minX += offsetX;
+      c.maxX += offsetX;
+    }
+    for (const d of animatedDoors) {
+      d.hingeX += offsetX;
+    }
+    for (const s of stairZones) {
+      s.minX += offsetX;
+      s.maxX += offsetX;
+    }
+    if (smokeAnchor.enabled) {
+      smokeAnchor.x += offsetX;
+    }
+  }
+
+  return { root, indoorLights, lampBulbs, smokeAnchor, baseH, floorH, colliders, animatedDoors, stairZones, width: W, depth: D, offsetX };
 }
 
 function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, st, totalFloors, stairX, stairW, stairZStart, stairZEnd) {

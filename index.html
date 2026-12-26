@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>こどもドリームハウス 3D</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script type="importmap">
@@ -28,104 +28,143 @@
       --success: #16a34a;
       --error: #dc2626;
     }
-    * { box-sizing: border-box; }
-    html, body { height: 100%; margin: 0; padding: 0; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
     canvas { display: block; touch-action: none; }
     .tab-btn.active {
       background: var(--primary);
       color: var(--primary-foreground);
       border-color: var(--primary);
     }
-    .swatch-btn.active, .pattern-btn.active {
+    .swatch-btn.active, .pattern-btn.active, .furn-btn.active {
       outline: 2px solid var(--primary);
       outline-offset: 2px;
     }
-    .dpad-btn {
-      user-select: none;
-      -webkit-user-select: none;
-      touch-action: none;
-    }
+    .no-select { user-select: none; -webkit-user-select: none; touch-action: none; }
   </style>
 </head>
-<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
-  <!-- Header -->
-  <header class="border-b border-[var(--border)] bg-[var(--card)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-    <div class="flex items-center gap-2.5 min-w-0">
-      <span class="text-xl" aria-hidden="true">🏠</span>
-      <div class="min-w-0">
-        <h1 class="text-sm font-bold leading-tight truncate">こどもドリームハウス 3D</h1>
-        <p id="house-subtitle" class="text-xs text-[var(--muted-foreground)] truncate">JSONから3Dのおうちを建てて探検しよう</p>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased h-[100dvh] flex flex-col overflow-hidden">
+  <!-- Compact Mobile-Friendly Header -->
+  <header class="border-b border-[var(--border)] bg-[var(--card)] px-2.5 py-2 flex items-center justify-between gap-1.5 shrink-0 z-20">
+    <div class="flex items-center gap-1.5 min-w-0">
+      <span class="text-lg shrink-0" aria-hidden="true">🏠</span>
+      <div class="min-w-0 hidden sm:block">
+        <h1 class="text-xs font-bold leading-tight truncate">こどもドリームハウス 3D</h1>
+        <p id="house-subtitle" class="text-[11px] text-[var(--muted-foreground)] truncate">JSONから3Dのおうちを建てて探検しよう</p>
       </div>
     </div>
-    <div class="flex items-center gap-1.5 flex-wrap">
-      <!-- Time of day -->
-      <div class="flex items-center gap-1 mr-1 pr-2 border-r border-[var(--border)]">
-        <button id="time-day" class="px-2 py-1 text-xs font-medium rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] transition">☀️ 昼</button>
-        <button id="time-sunset" class="px-2 py-1 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition">🌇 夕方</button>
-        <button id="time-night" class="px-2 py-1 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition">🌙 夜</button>
-      </div>
+
+    <div class="flex items-center gap-1 flex-wrap justify-end">
       <!-- View modes -->
-      <button id="mode-orbit" class="px-2.5 py-1.5 text-xs font-medium rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] transition">
-        🔄 外観ビュー
-      </button>
-      <button id="mode-tps" class="px-2.5 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition">
-        🚶 キャラ探検
-      </button>
-      <button id="mode-fps" class="px-2.5 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition">
-        👀 めせん探検
-      </button>
-      <button id="btn-cutaway" class="px-2.5 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition" title="屋根を外して中を見る">
-        ✂️ 屋根をとる
-      </button>
+      <button id="mode-orbit" class="px-2 py-1 text-xs font-semibold rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] transition">🔄 外観</button>
+      <button id="mode-fps" class="px-2 py-1 text-xs font-semibold rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition">👀 FPS</button>
+      <button id="mode-tps" class="px-2 py-1 text-xs font-semibold rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition">🚶 3人称</button>
+
+      <!-- Time of day -->
+      <div class="flex items-center gap-0.5 pl-1 border-l border-[var(--border)]">
+        <button id="time-day" class="px-1.5 py-1 text-xs rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]">☀️</button>
+        <button id="time-sunset" class="px-1.5 py-1 text-xs rounded-md border border-[var(--border)] bg-[var(--card)]">🌇</button>
+        <button id="time-night" class="px-1.5 py-1 text-xs rounded-md border border-[var(--border)] bg-[var(--card)]">🌙</button>
+      </div>
+
+      <!-- Enemy Mode -->
+      <button id="btn-enemy-mode" class="px-2 py-1 text-xs font-semibold rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition">👾 敵襲</button>
+
+      <!-- Cutaway -->
+      <button id="btn-cutaway" class="px-2 py-1 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] hidden md:inline-block" title="屋根をとる">✂️ 屋根</button>
+
+      <!-- Mobile Menu Toggle -->
+      <button id="btn-toggle-menu" class="lg:hidden px-2.5 py-1 text-xs font-bold rounded-md bg-[var(--primary)] text-[var(--primary-foreground)]">⚙️ メニュー</button>
     </div>
   </header>
 
   <!-- Main Layout -->
-  <main class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+  <main class="flex-1 flex relative min-h-0 overflow-hidden">
     <!-- 3D Viewport -->
-    <section class="relative flex-1 min-h-[360px] lg:min-h-0 bg-[var(--content)] overflow-hidden">
+    <section class="relative flex-1 bg-[var(--content)] overflow-hidden">
       <canvas id="gl-canvas" class="w-full h-full"></canvas>
 
-      <!-- Top-left info badge -->
-      <div class="absolute top-3 left-3 pointer-events-none flex flex-col gap-1.5 max-w-[75%]">
-        <div class="bg-[var(--card)]/90 backdrop-blur border border-[var(--border)] rounded-lg px-3 py-1.5 shadow-sm">
-          <div id="overlay-title" class="text-xs font-bold text-[var(--foreground)]">にじいろのさんかくおうち</div>
-          <div id="overlay-hint" class="text-xs text-[var(--muted-foreground)]">ドラッグで回転 / ホイールで拡大縮小</div>
+      <!-- Top-left: House Switcher & Title -->
+      <div class="absolute top-2.5 left-2.5 flex flex-col gap-1.5 max-w-[65%] z-10 pointer-events-auto">
+        <div class="flex items-center gap-1 flex-wrap">
+          <div id="house-switcher" class="flex items-center gap-1 flex-wrap"></div>
+          <button id="btn-add-house" class="px-2 py-1 text-xs font-bold rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow hover:opacity-90 active:scale-95 transition">
+            ＋ となりに建てる
+          </button>
+        </div>
+        <div id="overlay-info" class="bg-[var(--card)]/85 backdrop-blur border border-[var(--border)] rounded-lg px-2.5 py-1 shadow-sm pointer-events-none">
+          <div id="overlay-title" class="text-xs font-bold text-[var(--foreground)] truncate">にじいろのさんかくおうち</div>
+          <div id="overlay-hint" class="text-[11px] text-[var(--muted-foreground)]">ドラッグで回転 / ピンチ・ホイールでズーム</div>
         </div>
       </div>
 
-      <!-- Floor switcher -->
-      <div id="floor-controls" class="hidden absolute top-3 right-3 flex items-center gap-1 bg-[var(--card)]/90 backdrop-blur border border-[var(--border)] rounded-lg p-1 shadow-sm">
-        <span class="text-xs text-[var(--muted-foreground)] px-1.5">階:</span>
+      <!-- Top-right: Floor Switcher -->
+      <div id="floor-controls" class="hidden absolute top-2.5 right-2.5 flex items-center gap-1 bg-[var(--card)]/90 backdrop-blur border border-[var(--border)] rounded-lg p-1 shadow-sm z-10">
+        <span class="text-xs text-[var(--muted-foreground)] px-1">階:</span>
         <div id="floor-buttons" class="flex gap-1"></div>
       </div>
 
-      <!-- Door status toast -->
-      <div id="door-badge" class="hidden absolute bottom-3 left-3 bg-[var(--card)]/90 backdrop-blur border border-[var(--border)] rounded-full px-3 py-1 text-xs font-medium shadow-sm">
-        🚪 ドアに近づくと自動で開きます（階段で上の階へ上がれます）
+      <!-- Enemy Mode HUD (Top Center) -->
+      <div id="enemy-hud" class="hidden absolute top-2.5 left-1/2 -translate-x-1/2 bg-[var(--card)]/92 backdrop-blur border border-[var(--border)] rounded-xl px-3 py-1.5 shadow-md z-10 flex items-center gap-3">
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs font-bold">❤️</span>
+          <div class="w-24 h-2.5 bg-slate-200 rounded-full overflow-hidden">
+            <div id="hp-bar" class="h-full bg-rose-500 transition-all" style="width: 100%"></div>
+          </div>
+          <span id="hp-text" class="text-xs font-mono font-bold">100</span>
+        </div>
+        <div class="text-xs font-bold text-amber-600">⭐ <span id="enemy-score">0</span></div>
       </div>
 
-      <!-- Virtual D-Pad for Walk Modes -->
-      <div id="walk-pad" class="hidden absolute bottom-3 right-3 bg-[var(--card)]/85 backdrop-blur border border-[var(--border)] rounded-xl p-2 shadow-md">
-        <div class="grid grid-cols-3 gap-1 w-28">
-          <button data-key="q" class="dpad-btn h-8 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-bold active:opacity-70" title="左を向く">↺</button>
-          <button data-key="w" class="dpad-btn h-8 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold active:opacity-70" title="前へ">▲</button>
-          <button data-key="e" class="dpad-btn h-8 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-bold active:opacity-70" title="右を向く">↻</button>
-          <button data-key="a" class="dpad-btn h-8 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold active:opacity-70" title="左へ">◀</button>
-          <button data-key="s" class="dpad-btn h-8 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold active:opacity-70" title="後ろへ">▼</button>
-          <button data-key="d" class="dpad-btn h-8 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold active:opacity-70" title="右へ">▶</button>
+      <!-- Game Over Overlay -->
+      <div id="gameover-overlay" class="hidden absolute inset-0 bg-black/55 backdrop-blur-sm z-20 flex flex-col items-center justify-center gap-3 p-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 text-center shadow-xl max-w-xs w-full space-y-3">
+          <div class="text-3xl">👾</div>
+          <div class="text-base font-bold">やられてしまった！</div>
+          <div class="text-xs text-[var(--muted-foreground)]">たおした敵: <span id="final-score" class="font-bold text-[var(--foreground)]">0</span> たい</div>
+          <button id="btn-retry-enemy" class="w-full py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold">🔄 もういちど挑戦</button>
         </div>
-        <div class="text-center text-xs text-[var(--muted-foreground)] mt-1">WASD / 矢印キー</div>
+      </div>
+
+      <!-- FPS Crosshair -->
+      <div id="fps-crosshair" class="hidden absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-10">
+        <div class="w-5 h-5 relative opacity-80">
+          <div class="absolute left-1/2 top-0 -translate-x-1/2 w-0.5 h-5 bg-white shadow"></div>
+          <div class="absolute top-1/2 left-0 -translate-y-1/2 h-0.5 w-5 bg-white shadow"></div>
+        </div>
+      </div>
+
+      <!-- Mobile FPS Virtual Joystick (Bottom-Left) -->
+      <div id="joystick-zone" class="hidden no-select absolute bottom-5 left-5 w-28 h-28 rounded-full bg-black/25 border-2 border-white/40 backdrop-blur-sm z-10 flex items-center justify-center">
+        <div id="joystick-knob" class="w-12 h-12 rounded-full bg-white/85 shadow-lg pointer-events-none transition-transform duration-75"></div>
+      </div>
+
+      <!-- Mobile Action Buttons (Bottom-Right) -->
+      <div id="action-buttons" class="hidden no-select absolute bottom-5 right-5 flex flex-col items-end gap-2.5 z-10">
+        <button id="btn-place-quick" class="hidden px-3.5 py-2.5 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-lg active:scale-95 transition">
+          🪑 目の前に置く
+        </button>
+        <button id="btn-attack" class="hidden w-16 h-16 rounded-full bg-rose-600 text-white text-xs font-bold shadow-xl border-2 border-white/60 active:scale-90 transition flex flex-col items-center justify-center">
+          <span class="text-xl leading-none">⚔️</span>
+          <span>攻撃</span>
+        </button>
       </div>
     </section>
 
-    <!-- Right Side Panel -->
-    <aside class="w-full lg:w-[370px] xl:w-[400px] border-t lg:border-t-0 lg:border-l border-[var(--border)] bg-[var(--card)] flex flex-col shrink-0 max-h-[52vh] lg:max-h-none">
+    <!-- Side Panel / Mobile Drawer -->
+    <aside id="side-panel" class="fixed lg:static inset-x-0 bottom-0 lg:inset-auto h-[62dvh] lg:h-auto w-full lg:w-[370px] xl:w-[390px] border-t lg:border-t-0 lg:border-l border-[var(--border)] bg-[var(--card)] flex flex-col shrink-0 z-30 transform translate-y-full lg:translate-y-0 transition-transform duration-200 shadow-2xl lg:shadow-none">
+      <!-- Mobile Drawer Handle -->
+      <div class="lg:hidden flex items-center justify-between px-3 py-2 border-b border-[var(--border)] bg-[var(--secondary)]">
+        <span class="text-xs font-bold">⚙️ おうちメニュー</span>
+        <button id="btn-close-menu" class="px-2.5 py-1 text-xs font-bold rounded-md bg-[var(--card)] border border-[var(--border)]">✕ とじる</button>
+      </div>
+
       <!-- Tabs -->
-      <div class="grid grid-cols-3 gap-1 p-2 border-b border-[var(--border)] shrink-0">
-        <button data-tab="customize" class="tab-btn active px-2 py-1.5 text-xs font-semibold rounded-md border border-[var(--border)] transition">🎨 カスタマイズ</button>
-        <button data-tab="json" class="tab-btn px-2 py-1.5 text-xs font-semibold rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] transition">📥 JSON読込</button>
-        <button data-tab="prompt" class="tab-btn px-2 py-1.5 text-xs font-semibold rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] transition">🤖 AIプロンプト</button>
+      <div class="grid grid-cols-4 gap-1 p-2 border-b border-[var(--border)] shrink-0">
+        <button data-tab="customize" class="tab-btn active px-1.5 py-1.5 text-[11px] font-semibold rounded-md border border-[var(--border)] transition">🎨 外観</button>
+        <button data-tab="furniture" class="tab-btn px-1.5 py-1.5 text-[11px] font-semibold rounded-md border border-[var(--border)] bg-[var(--background)] transition">🪑 家具</button>
+        <button data-tab="json" class="tab-btn px-1.5 py-1.5 text-[11px] font-semibold rounded-md border border-[var(--border)] bg-[var(--background)] transition">📥 JSON</button>
+        <button data-tab="prompt" class="tab-btn px-1.5 py-1.5 text-[11px] font-semibold rounded-md border border-[var(--border)] bg-[var(--background)] transition">🤖 AI</button>
       </div>
 
       <!-- Tab Contents -->
@@ -133,7 +172,7 @@
         <!-- TAB 1: CUSTOMIZE -->
         <div id="tab-customize" class="space-y-4">
           <div class="space-y-2">
-            <div class="text-xs font-bold text-[var(--foreground)]">外観カラーパターン</div>
+            <div class="text-xs font-bold">外観カラーパターン</div>
             <div id="color-presets" class="grid grid-cols-2 gap-2"></div>
             <div class="grid grid-cols-4 gap-2 pt-1">
               <label class="flex flex-col items-center gap-1 text-xs text-[var(--muted-foreground)]">
@@ -156,17 +195,17 @@
           </div>
 
           <div class="space-y-2 pt-2 border-t border-[var(--border)]">
-            <div class="text-xs font-bold text-[var(--foreground)]">内装パターン（床・壁・家具）</div>
+            <div class="text-xs font-bold">内装パターン（床・壁・家具）</div>
             <div id="interior-patterns" class="grid grid-cols-2 gap-2"></div>
           </div>
 
           <div class="space-y-2 pt-2 border-t border-[var(--border)]">
-            <div class="text-xs font-bold text-[var(--foreground)]">お庭パターン</div>
+            <div class="text-xs font-bold">お庭パターン</div>
             <div id="garden-patterns" class="grid grid-cols-2 gap-2"></div>
           </div>
 
           <div class="space-y-2 pt-2 border-t border-[var(--border)]">
-            <div class="text-xs font-bold text-[var(--foreground)]">かたち・素材の微調整</div>
+            <div class="text-xs font-bold">かたち・素材の微調整</div>
             <div class="grid grid-cols-2 gap-2 text-xs">
               <label class="flex flex-col gap-1">
                 <span class="text-[var(--muted-foreground)]">外壁の素材</span>
@@ -207,53 +246,72 @@
           </div>
         </div>
 
-        <!-- TAB 2: JSON IMPORT/EXPORT -->
+        <!-- TAB 2: PLACEABLE FURNITURE -->
+        <div id="tab-furniture" class="hidden space-y-3">
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs text-[var(--muted-foreground)]">
+            好きな家具を選んで「目の前に置く」を押すと、今のキャラクターの目の前に置けます！（FPS・3人称モードで家の中に入って置くと楽しいです）
+          </div>
+          <div id="furniture-catalog" class="grid grid-cols-2 gap-2"></div>
+          <div class="flex gap-2 pt-2 border-t border-[var(--border)]">
+            <button id="btn-place-furniture" class="flex-1 py-2 px-3 rounded-md bg-emerald-600 text-white text-xs font-bold hover:opacity-90">
+              🪑 目の前に置く
+            </button>
+            <button id="btn-undo-furniture" class="py-2 px-3 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs font-medium">
+              ↩️ 1つ戻す
+            </button>
+            <button id="btn-clear-furniture" class="py-2 px-2.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs text-rose-600 font-medium">
+              🗑️
+            </button>
+          </div>
+          <div id="furniture-count" class="text-xs text-[var(--muted-foreground)]">置いた家具: 0個</div>
+        </div>
+
+        <!-- TAB 3: JSON IMPORT/EXPORT -->
         <div id="tab-json" class="hidden space-y-3">
           <div class="space-y-1.5">
-            <div class="text-xs font-bold text-[var(--foreground)]">子どもの絵サンプルJSON</div>
+            <div class="text-xs font-bold">子どもの絵サンプルJSON</div>
             <div id="sample-presets" class="grid grid-cols-2 gap-1.5"></div>
           </div>
 
           <div class="space-y-1.5 pt-2 border-t border-[var(--border)]">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-[var(--foreground)]">JSONデータ</span>
+              <span class="text-xs font-bold">JSONデータ（選択中の家）</span>
               <label class="text-xs text-[var(--link)] hover:underline cursor-pointer">
                 📁 ファイルを開く
                 <input id="json-file-input" type="file" accept=".json,application/json" class="hidden" />
               </label>
             </div>
-            <textarea id="json-textarea" rows="11" spellcheck="false" class="w-full rounded-md border border-[var(--border)] bg-[var(--background)] p-2 font-mono text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"></textarea>
+            <textarea id="json-textarea" rows="10" spellcheck="false" class="w-full rounded-md border border-[var(--border)] bg-[var(--background)] p-2 font-mono text-xs focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"></textarea>
             <div id="json-status" class="text-xs min-h-[16px]"></div>
             <div class="flex gap-2">
-              <button id="btn-apply-json" class="flex-1 py-1.5 px-3 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 transition">
+              <button id="btn-apply-json" class="flex-1 py-1.5 px-3 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">
                 🏗️ JSONから家を建てる
               </button>
-              <button id="btn-download-json" class="py-1.5 px-3 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs font-medium hover:bg-[var(--secondary)] transition">
+              <button id="btn-download-json" class="py-1.5 px-3 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs font-medium">
                 💾 保存
               </button>
             </div>
           </div>
         </div>
 
-        <!-- TAB 3: EXTERNAL AI PROMPT -->
+        <!-- TAB 4: EXTERNAL AI PROMPT -->
         <div id="tab-prompt" class="hidden space-y-3">
           <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs space-y-1">
-            <div class="font-bold text-[var(--foreground)]">外部AIでの使い方（3ステップ）</div>
+            <div class="font-bold">外部AIでの使い方（3ステップ）</div>
             <ol class="list-decimal list-inside space-y-0.5 text-[var(--muted-foreground)]">
               <li>下の「プロンプトをコピー」を押す</li>
               <li>ChatGPT / Gemini などに子どもの絵を添付し、プロンプトを貼って送信</li>
-              <li>出力されたJSONを「JSON読込」タブに貼り付けて家を建てる！</li>
+              <li>出力されたJSONを「JSON」タブに貼り付けて家を建てる！</li>
             </ol>
           </div>
-
           <div class="space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-[var(--foreground)]">外部AIに貼るプロンプト</span>
-              <button id="btn-copy-prompt" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 transition">
-                📋 プロンプトをコピー
+              <span class="text-xs font-bold">外部AIに貼るプロンプト</span>
+              <button id="btn-copy-prompt" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">
+                📋 コピー
               </button>
             </div>
-            <textarea id="ai-prompt-box" readonly rows="14" class="w-full rounded-md border border-[var(--border)] bg-[var(--background)] p-2 font-mono text-xs text-[var(--foreground)] leading-relaxed"></textarea>
+            <textarea id="ai-prompt-box" readonly rows="13" class="w-full rounded-md border border-[var(--border)] bg-[var(--background)] p-2 font-mono text-xs leading-relaxed"></textarea>
           </div>
         </div>
       </div>

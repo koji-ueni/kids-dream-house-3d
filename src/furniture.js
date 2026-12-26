@@ -178,3 +178,74 @@ export function createMailbox() {
   box(g, 0.04, 0.18, 0.06, flagMat, 0.18, 1.32, 0.08);
   return g;
 }
+
+export function createCoffeeTable(woodColor) {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: woodColor, roughness: 0.5 });
+  box(g, 1.25, 0.08, 0.68, wood, 0, 0.42, 0);
+  for (const lx of [-0.52, 0.52]) {
+    for (const lz of [-0.26, 0.26]) {
+      box(g, 0.08, 0.4, 0.08, wood, lx, 0.2, lz);
+    }
+  }
+  return g;
+}
+
+export function createFloorLamp(accentColor) {
+  const g = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.7, roughness: 0.25 });
+  const shade = new THREE.MeshStandardMaterial({
+    color: accentColor,
+    emissive: '#ffcf70',
+    emissiveIntensity: 0.45,
+    roughness: 0.5
+  });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.06, 12), metal);
+  base.position.y = 0.03;
+  g.add(base);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.45, 8), metal);
+  pole.position.y = 0.75;
+  pole.castShadow = true;
+  g.add(pole);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 0.32, 12, 1, true), shade);
+  top.position.y = 1.48;
+  g.add(top);
+  return g;
+}
+
+export function createToyBlocks(accentColor, sofaColor) {
+  const g = new THREE.Group();
+  const m1 = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.6 });
+  const m2 = new THREE.MeshStandardMaterial({ color: sofaColor, roughness: 0.6 });
+  const m3 = new THREE.MeshStandardMaterial({ color: '#ffca3a', roughness: 0.6 });
+  box(g, 0.42, 0.42, 0.42, m1, -0.24, 0.21, 0);
+  box(g, 0.42, 0.42, 0.42, m2, 0.24, 0.21, 0.08);
+  box(g, 0.36, 0.36, 0.36, m3, 0, 0.6, 0.04);
+  return g;
+}
+
+export const FURNITURE_CATALOG = [
+  { id: 'sofa', label: '🛋️ ソファ' },
+  { id: 'table', label: '🪵 テーブル' },
+  { id: 'tv', label: '📺 テレビ台' },
+  { id: 'bed', label: '🛏️ ベッド' },
+  { id: 'bookshelf', label: '📚 本棚' },
+  { id: 'plant', label: '🪴 観葉植物' },
+  { id: 'lamp', label: '💡 ランプ' },
+  { id: 'blocks', label: '🧸 おもちゃ' }
+];
+
+export function createFurnitureByType(type, style) {
+  switch (type) {
+    case 'sofa': return createDetailedSofa(style.sofa, style.accent, style.table);
+    case 'table': return createCoffeeTable(style.table);
+    case 'tv': return createTVUnit(style.table);
+    case 'bed': return createDetailedBed(style.bed, style.table);
+    case 'bookshelf': return createDetailedBookshelf(style.table);
+    case 'plant': return createPottedPlant();
+    case 'lamp': return createFloorLamp(style.accent);
+    case 'blocks': return createToyBlocks(style.accent, style.sofa);
+    default: return createPottedPlant();
+  }
+}
+

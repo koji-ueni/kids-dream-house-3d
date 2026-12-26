@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { buildHouseScene, createCharacter, INTERIOR_STYLES } from './houseBuilder.js';
+import { buildHouseScene, createCharacter, INTERIOR_STYLES, sharedGrassTex } from './houseBuilder.js';
+import { FURNITURE_CATALOG } from './furniture.js';
+import { EnemySystem } from './enemySystem.js';
 
 // =========================================================================
 // 1. EXTERNAL AI PROMPT & SAMPLE JSON DATA
@@ -72,7 +74,8 @@ const SAMPLE_HOUSES = [
       },
       colors: { wall: '#FFF4D9', roof: '#E85A4F', door: '#8D5524', windowFrame: '#FFFFFF' },
       interior: { style: 'natural', rooms: ['living', 'kitchen', 'bedroom', 'playroom'] },
-      garden: { style: 'flower', extras: ['trees', 'flowers', 'fence', 'pathway'] }
+      garden: { style: 'flower', extras: ['trees', 'flowers', 'fence', 'pathway'] },
+      customFurniture: []
     }
   },
   {
@@ -94,7 +97,8 @@ const SAMPLE_HOUSES = [
       },
       colors: { wall: '#FFE6F0', roof: '#C77DFF', door: '#FF85B3', windowFrame: '#FFF0F6' },
       interior: { style: 'princess', rooms: ['living', 'bedroom', 'playroom'] },
-      garden: { style: 'flower', extras: ['flowers', 'pathway', 'fence'] }
+      garden: { style: 'flower', extras: ['flowers', 'pathway', 'fence'] },
+      customFurniture: []
     }
   },
   {
@@ -115,7 +119,8 @@ const SAMPLE_HOUSES = [
       },
       colors: { wall: '#F0F7FF', roof: '#3A86FF', door: '#FFBE0B', windowFrame: '#2B2D42' },
       interior: { style: 'modern', rooms: ['living', 'kitchen', 'bedroom'] },
-      garden: { style: 'pool', extras: ['trees', 'pathway'] }
+      garden: { style: 'pool', extras: ['trees', 'pathway'] },
+      customFurniture: []
     }
   },
   {
@@ -137,7 +142,8 @@ const SAMPLE_HOUSES = [
       },
       colors: { wall: '#EED6B7', roof: '#2D6A4F', door: '#6F4E37', windowFrame: '#D4A373' },
       interior: { style: 'pop', rooms: ['living', 'playroom', 'bedroom'] },
-      garden: { style: 'forest', extras: ['trees', 'pathway'] }
+      garden: { style: 'forest', extras: ['trees', 'pathway'] },
+      customFurniture: []
     }
   }
 ];
@@ -159,55 +165,46 @@ const GARDEN_STYLES = [
 
 const TIME_PRESETS = {
   day: {
-    sky: '#8ecae6',
     fog: '#b8e0f5',
-    sunColor: '#fff9eb',
-    sunIntensity: 2.2,
-    sunPos: [18, 28, 16],
-    hemiSky: '#a8d8ff',
-    hemiGround: '#5a8f49',
-    hemiIntensity: 0.9,
-    indoorIntensity: 0.35,
-    bulbEmissive: 0.15
+    sunColor: '#fff9eb', sunIntensity: 2.2, sunPos: [20, 32, 18],
+    hemiSky: '#a8d8ff', hemiGround: '#5a8f49', hemiIntensity: 0.9,
+    indoorIntensity: 0.35, bulbEmissive: 0.12
   },
   sunset: {
-    sky: '#f4a261',
     fog: '#f6bd86',
-    sunColor: '#ff8c42',
-    sunIntensity: 1.9,
-    sunPos: [-26, 10, 14],
-    hemiSky: '#ffb5a7',
-    hemiGround: '#4a4e69',
-    hemiIntensity: 0.65,
-    indoorIntensity: 2.2,
-    bulbEmissive: 1.2
+    sunColor: '#ff8c42', sunIntensity: 1.9, sunPos: [-26, 12, 16],
+    hemiSky: '#ffb5a7', hemiGround: '#4a4e69', hemiIntensity: 0.65,
+    indoorIntensity: 2.2, bulbEmissive: 1.1
   },
   night: {
-    sky: '#0f172a',
     fog: '#1e293b',
-    sunColor: '#93c5fd',
-    sunIntensity: 0.45,
-    sunPos: [-14, 22, -14],
-    hemiSky: '#334155',
-    hemiGround: '#0f172a',
-    hemiIntensity: 0.35,
-    indoorIntensity: 4.5,
-    bulbEmissive: 2.0
+    sunColor: '#93c5fd', sunIntensity: 0.45, sunPos: [-14, 24, -14],
+    hemiSky: '#334155', hemiGround: '#0f172a', hemiIntensity: 0.35,
+    indoorIntensity: 4.5, bulbEmissive: 1.8
   }
 };
 
 // =========================================================================
 // 2. APPLICATION STATE & THREE.JS SETUP
 // =========================================================================
-let houseData = structuredClone(SAMPLE_HOUSES[0].data);
-let viewMode = 'orbit'; // 'orbit' | 'tps' | 'fps'
-let timeOfDay = 'day';  // 'day' | 'sunset' | 'night'
+const HOUSE_SPACING = 26;
+const houses = [structuredClone(SAMPLE_HOUSES[0].data)];
+let activeHouseIndex = 0;
+let selectedFurnitureType = 'sofa';
+
+let viewMode = 'orbit'; // 'orbit' | 'fps' | 'tps'
+let timeOfDay = 'day';
 let cutaway = false;
 let currentFloor = 1;
 
-const orbit = { yaw: 0.55, pitch: 0.42, dist: 23, targetY: 2.8 };
-const player = { x: 0, y: 0, z: 9.8, yaw: Math.PI, speed: 5.5, walkPhase: 0, moving: false };
+const orbit = { yaw: 0.55, pitch: 0.42, dist: 23, targetX: 0, targetY: 2.8 };
+const player = { x: 0, y: 0, z: 9.8, yaw: Math.PI, pitch: 0, speed: 6.0, walkPhase: 0, moving: false };
 const keys = {};
+const joy = { active: false, dx: 0, dy: 0 };
+
+function getActiveHouse() {
+  return houses[activeHouseIndex];
+}
 
 const canvas = document.getElementById('gl-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -217,7 +214,15 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(52, 1, 0.15, 180);
+const camera = new THREE.PerspectiveCamera(56, 1, 0.15, 220);
+
+// Wide continuous grass ground for multiple houses side by side
+sharedGrassTex.repeat.set(45, 30);
+const groundMat = new THREE.MeshStandardMaterial({ map: sharedGrassTex, roughness: 0.96 });
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(360, 220), groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
 
 // Lights
 const hemiLight = new THREE.HemisphereLight('#a8d8ff', '#5a8f49', 0.9);
@@ -227,8 +232,8 @@ const sunLight = new THREE.DirectionalLight('#fff9eb', 2.2);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 2;
-sunLight.shadow.camera.far = 80;
-const d = 24;
+sunLight.shadow.camera.far = 110;
+const d = 38;
 sunLight.shadow.camera.left = -d;
 sunLight.shadow.camera.right = d;
 sunLight.shadow.camera.top = d;
@@ -240,7 +245,19 @@ scene.add(sunLight);
 const character = createCharacter();
 scene.add(character.group);
 
-// Smoke particles
+// Enemy System
+const enemySystem = new EnemySystem(scene, stats => {
+  const hud = document.getElementById('enemy-hud');
+  hud.classList.toggle('hidden', !stats.active);
+  document.getElementById('hp-bar').style.width = `${(stats.hp / stats.maxHp) * 100}%`;
+  document.getElementById('hp-text').textContent = String(stats.hp);
+  document.getElementById('enemy-score').textContent = String(stats.score);
+  document.getElementById('final-score').textContent = String(stats.score);
+  document.getElementById('gameover-overlay').classList.toggle('hidden', !stats.gameOver);
+  updateActionButtonsVisibility();
+});
+
+// Smoke particles (for active houses with chimneys)
 const smokePuffs = [];
 const smokeGeo = new THREE.SphereGeometry(0.28, 8, 8);
 const smokeMat = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, roughness: 1 });
@@ -251,12 +268,14 @@ for (let i = 0; i < 6; i++) {
   smokePuffs.push({ mesh: puff, phase: i / 6 });
 }
 
-let houseGroup = null;
+let townGroup = new THREE.Group();
+scene.add(townGroup);
 let indoorLights = [];
 let lampBulbs = [];
 let colliders = [];
 let animatedDoors = [];
 let stairZones = [];
+let builtMeta = [];
 let smokeAnchor = { enabled: false, x: 0, y: 0, z: 0 };
 let baseH = 0.35;
 let floorH = 3.2;
@@ -294,20 +313,15 @@ function getSkyAndEnv(mode) {
   ctx.fillRect(0, 0, 512, 256);
 
   if (mode === 'night') {
-    // Stars + Moon
     ctx.fillStyle = '#ffffff';
     for (let i = 0; i < 90; i++) {
-      const sx = (i * 79) % 512;
-      const sy = (i * 37) % 110;
-      const r = (i % 3 === 0) ? 1.4 : 0.8;
-      ctx.fillRect(sx, sy, r, r);
+      ctx.fillRect((i * 79) % 512, (i * 37) % 110, i % 3 === 0 ? 1.4 : 0.8, i % 3 === 0 ? 1.4 : 0.8);
     }
     ctx.beginPath();
     ctx.arc(370, 62, 11, 0, Math.PI * 2);
     ctx.fillStyle = '#fef9c3';
     ctx.fill();
   } else {
-    // Soft sun glow + fluffy clouds
     const sunX = mode === 'sunset' ? 120 : 380;
     const sunY = mode === 'sunset' ? 112 : 58;
     const rg = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 38);
@@ -315,13 +329,10 @@ function getSkyAndEnv(mode) {
     rg.addColorStop(1, 'rgba(255,252,230,0)');
     ctx.fillStyle = rg;
     ctx.fillRect(sunX - 40, sunY - 40, 80, 80);
-
-    ctx.fillStyle = mode === 'sunset' ? 'rgba(255, 220, 190, 0.32)' : 'rgba(255, 255, 255, 0.55)';
+    ctx.fillStyle = mode === 'sunset' ? 'rgba(255,220,190,0.32)' : 'rgba(255,255,255,0.55)';
     for (let i = 0; i < 12; i++) {
-      const cx = (i * 53 + 20) % 512;
-      const cy = 55 + (i % 4) * 16;
       ctx.beginPath();
-      ctx.ellipse(cx, cy, 26, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse((i * 53 + 20) % 512, 55 + (i % 4) * 16, 26, 7, 0, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -340,7 +351,7 @@ function applyTimeOfDay(mode) {
   const { bgTex, envTex } = getSkyAndEnv(mode);
   scene.background = bgTex;
   scene.environment = envTex;
-  scene.fog = new THREE.Fog(p.fog, 36, 105);
+  scene.fog = new THREE.Fog(p.fog, 42, 130);
   sunLight.color.set(p.sunColor);
   sunLight.intensity = p.sunIntensity;
   sunLight.position.set(...p.sunPos);
@@ -354,33 +365,46 @@ function applyTimeOfDay(mode) {
   ['day', 'sunset', 'night'].forEach(t => {
     const btn = document.getElementById(`time-${t}`);
     if (!btn) return;
-    const active = t === mode;
-    btn.className = active
-      ? 'px-2 py-1 text-xs font-medium rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] transition'
-      : 'px-2 py-1 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition';
+    btn.className = t === mode
+      ? 'px-1.5 py-1 text-xs rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]'
+      : 'px-1.5 py-1 text-xs rounded-md border border-[var(--border)] bg-[var(--card)]';
   });
 }
 
-function rebuildHouse() {
-  if (houseGroup) {
-    scene.remove(houseGroup);
-  }
-  const built = buildHouseScene(houseData, cutaway);
-  houseGroup = built.root;
-  indoorLights = built.indoorLights;
-  lampBulbs = built.lampBulbs;
-  colliders = built.colliders || [];
-  animatedDoors = built.animatedDoors || [];
-  stairZones = built.stairZones || [];
-  smokeAnchor = built.smokeAnchor;
-  baseH = built.baseH;
-  floorH = built.floorH || 3.2;
-  scene.add(houseGroup);
+function rebuildTown() {
+  scene.remove(townGroup);
+  townGroup = new THREE.Group();
+  indoorLights = [];
+  lampBulbs = [];
+  colliders = [];
+  animatedDoors = [];
+  stairZones = [];
+  builtMeta = [];
+  smokeAnchor = { enabled: false, x: 0, y: 0, z: 0 };
+
+  houses.forEach((hData, idx) => {
+    const offsetX = idx * HOUSE_SPACING;
+    const built = buildHouseScene(hData, cutaway, offsetX);
+    townGroup.add(built.root);
+    indoorLights.push(...built.indoorLights);
+    lampBulbs.push(...built.lampBulbs);
+    colliders.push(...built.colliders);
+    animatedDoors.push(...built.animatedDoors);
+    stairZones.push(...built.stairZones);
+    builtMeta.push({ offsetX, width: built.width, depth: built.depth, baseH: built.baseH });
+    if (idx === activeHouseIndex && built.smokeAnchor.enabled) {
+      smokeAnchor = built.smokeAnchor;
+    }
+    baseH = built.baseH;
+    floorH = built.floorH || 3.2;
+  });
+
+  scene.add(townGroup);
   applyTimeOfDay(timeOfDay);
 }
 
 // =========================================================================
-// 3. RENDER LOOP & CONTROLS
+// 3. RENDER LOOP, FPS CONTROLS & MOBILE JOYSTICK
 // =========================================================================
 let lastTime = performance.now();
 
@@ -433,27 +457,32 @@ function updatePlayer(dt) {
     if (keys['a']) strafe += 1;
     if (keys['d']) strafe -= 1;
 
-    if (forward !== 0 || strafe !== 0) {
+    // Add mobile joystick input
+    if (joy.active) {
+      forward += -joy.dy;
+      strafe += -joy.dx;
+    }
+
+    const mag = Math.hypot(forward, strafe);
+    if (mag > 0.05) {
+      if (mag > 1) { forward /= mag; strafe /= mag; }
       const sinY = Math.sin(player.yaw);
       const cosY = Math.cos(player.yaw);
       const dx = (sinY * forward + cosY * strafe) * player.speed * dt;
       const dz = (cosY * forward - sinY * strafe) * player.speed * dt;
 
-      const tryX = Math.max(-32, Math.min(32, player.x + dx));
-      if (!hitsCollider(tryX, player.z, activeFloorIdx)) {
-        player.x = tryX;
-      }
-      const tryZ = Math.max(-32, Math.min(32, player.z + dz));
-      if (!hitsCollider(player.x, tryZ, activeFloorIdx)) {
-        player.z = tryZ;
-      }
+      const maxX = Math.max(40, houses.length * HOUSE_SPACING + 25);
+      const tryX = Math.max(-35, Math.min(maxX, player.x + dx));
+      if (!hitsCollider(tryX, player.z, activeFloorIdx)) player.x = tryX;
+      const tryZ = Math.max(-35, Math.min(35, player.z + dz));
+      if (!hitsCollider(player.x, tryZ, activeFloorIdx)) player.z = tryZ;
 
       player.walkPhase += dt * 10;
       player.moving = true;
     }
   }
 
-  // Check walkable stairs for automatic floor climbing
+  // Walkable stairs across all houses
   let onStairs = false;
   for (const sz of stairZones) {
     if (
@@ -474,10 +503,14 @@ function updatePlayer(dt) {
   }
 
   if (!onStairs) {
-    const W = Number(houseData.structure?.width) || 10;
-    const D = Number(houseData.structure?.depth) || 8;
-    const inside = Math.abs(player.x) < W / 2 + 0.3 && Math.abs(player.z) < D / 2 + 0.3;
-    const targetY = (currentFloor > 1 || inside ? baseH : 0) + (currentFloor - 1) * floorH;
+    let insideAny = false;
+    for (const m of builtMeta) {
+      if (Math.abs(player.x - m.offsetX) < m.width / 2 + 0.3 && Math.abs(player.z) < m.depth / 2 + 0.3) {
+        insideAny = true;
+        break;
+      }
+    }
+    const targetY = (currentFloor > 1 || insideAny ? baseH : 0) + (currentFloor - 1) * floorH;
     player.y += (targetY - player.y) * Math.min(1, dt * 12);
   }
 
@@ -510,6 +543,22 @@ function updateSmoke(dt) {
   }
 }
 
+function getLookDirection() {
+  const cosP = Math.cos(player.pitch);
+  return new THREE.Vector3(
+    Math.sin(player.yaw) * cosP,
+    Math.sin(player.pitch),
+    Math.cos(player.yaw) * cosP
+  ).normalize();
+}
+
+function fireAttack() {
+  if (!enemySystem.active || enemySystem.gameOver) return;
+  const origin = new THREE.Vector3(player.x, player.y + 1.45, player.z);
+  const dir = getLookDirection();
+  enemySystem.fireProjectile(origin, dir);
+}
+
 function animate(now) {
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
@@ -517,80 +566,225 @@ function animate(now) {
   updatePlayer(dt);
   updateDoors(dt);
   updateSmoke(dt);
+  enemySystem.update(dt, player);
 
   if (viewMode === 'orbit') {
-    const ex = Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist;
+    const ex = orbit.targetX + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist;
     const ey = Math.sin(orbit.pitch) * orbit.dist + orbit.targetY;
     const ez = Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist;
     camera.position.set(ex, Math.max(0.8, ey), ez);
-    camera.lookAt(0, orbit.targetY, 0);
+    camera.lookAt(orbit.targetX, orbit.targetY, 0);
   } else if (viewMode === 'tps') {
-    const backDist = 5.4;
-    const ex = player.x - Math.sin(player.yaw) * backDist;
-    const ez = player.z - Math.cos(player.yaw) * backDist;
-    camera.position.set(ex, player.y + 3.1, ez);
+    const backDist = 5.2;
+    const cosP = Math.cos(player.pitch * 0.5);
+    const ex = player.x - Math.sin(player.yaw) * backDist * cosP;
+    const ez = player.z - Math.cos(player.yaw) * backDist * cosP;
+    const ey = Math.max(player.y + 1.0, player.y + 2.8 - Math.sin(player.pitch) * 2.5);
+    camera.position.set(ex, ey, ez);
     camera.lookAt(player.x, player.y + 1.4, player.z);
   } else {
+    // True FPS camera (Yaw + Pitch)
     const ex = player.x;
-    const ey = player.y + 1.65;
+    const ey = player.y + 1.62;
     const ez = player.z;
+    const dir = getLookDirection();
     camera.position.set(ex, ey, ez);
-    camera.lookAt(ex + Math.sin(player.yaw) * 3, ey - 0.06, ez + Math.cos(player.yaw) * 3);
+    camera.lookAt(ex + dir.x * 5, ey + dir.y * 5, ez + dir.z * 5);
   }
 
   renderer.render(scene, camera);
   requestAnimationFrame(animate);
 }
 
-// Pointer drag & wheel
-let dragging = false, lastX = 0, lastY = 0;
+// Canvas Look / Orbit Pointer Controls (FPS Yaw+Pitch on drag)
+let lookPointerId = null;
+let lastX = 0, lastY = 0;
+
 canvas.addEventListener('pointerdown', e => {
-  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  if (lookPointerId !== null) return;
+  lookPointerId = e.pointerId;
+  lastX = e.clientX;
+  lastY = e.clientY;
   canvas.setPointerCapture(e.pointerId);
 });
+
 canvas.addEventListener('pointermove', e => {
-  if (!dragging) return;
-  const dx = e.clientX - lastX, dy = e.clientY - lastY;
-  lastX = e.clientX; lastY = e.clientY;
+  if (e.pointerId !== lookPointerId) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  lastX = e.clientX;
+  lastY = e.clientY;
   if (viewMode === 'orbit') {
     orbit.yaw -= dx * 0.008;
     orbit.pitch = Math.max(0.08, Math.min(1.42, orbit.pitch + dy * 0.007));
   } else {
-    player.yaw -= dx * 0.007;
+    // FPS-style look: horizontal = yaw, vertical = pitch
+    player.yaw -= dx * 0.0065;
+    player.pitch = Math.max(-1.05, Math.min(1.05, player.pitch - dy * 0.0055));
   }
 });
-canvas.addEventListener('pointerup', () => { dragging = false; });
+
+const endLook = e => {
+  if (e.pointerId === lookPointerId) lookPointerId = null;
+};
+canvas.addEventListener('pointerup', endLook);
+canvas.addEventListener('pointercancel', endLook);
+
 canvas.addEventListener('wheel', e => {
   if (viewMode === 'orbit') {
     e.preventDefault();
-    orbit.dist = Math.max(8, Math.min(48, orbit.dist + e.deltaY * 0.02));
+    orbit.dist = Math.max(8, Math.min(60, orbit.dist + e.deltaY * 0.02));
   }
 }, { passive: false });
 
+// Mobile Virtual Joystick (Bottom-Left)
+const joyZone = document.getElementById('joystick-zone');
+const joyKnob = document.getElementById('joystick-knob');
+let joyPointerId = null;
+let joyCenter = { x: 0, y: 0 };
+
+function updateJoystick(clientX, clientY) {
+  const maxR = 40;
+  let vx = clientX - joyCenter.x;
+  let vy = clientY - joyCenter.y;
+  const dist = Math.hypot(vx, vy);
+  if (dist > maxR) {
+    vx = (vx / dist) * maxR;
+    vy = (vy / dist) * maxR;
+  }
+  joy.dx = vx / maxR;
+  joy.dy = vy / maxR;
+  joyKnob.style.transform = `translate(${vx}px, ${vy}px)`;
+}
+
+joyZone.addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  joyPointerId = e.pointerId;
+  joyZone.setPointerCapture(e.pointerId);
+  const rect = joyZone.getBoundingClientRect();
+  joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  joy.active = true;
+  updateJoystick(e.clientX, e.clientY);
+});
+
+joyZone.addEventListener('pointermove', e => {
+  if (e.pointerId !== joyPointerId) return;
+  e.stopPropagation();
+  updateJoystick(e.clientX, e.clientY);
+});
+
+const endJoy = e => {
+  if (e.pointerId !== joyPointerId) return;
+  joyPointerId = null;
+  joy.active = false;
+  joy.dx = 0;
+  joy.dy = 0;
+  joyKnob.style.transform = 'translate(0px, 0px)';
+};
+joyZone.addEventListener('pointerup', endJoy);
+joyZone.addEventListener('pointercancel', endJoy);
+
+// Keyboard controls
 window.addEventListener('keydown', e => {
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
-  keys[e.key.toLowerCase()] = true;
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (k === ' ') {
+    e.preventDefault();
+    fireAttack();
+  }
 });
 window.addEventListener('keyup', e => {
   keys[e.key.toLowerCase()] = false;
 });
 
-document.querySelectorAll('.dpad-btn').forEach(btn => {
-  const k = btn.dataset.key;
-  const on = () => { keys[k] = true; };
-  const off = () => { keys[k] = false; };
-  btn.addEventListener('pointerdown', on);
-  btn.addEventListener('pointerup', off);
-  btn.addEventListener('pointerleave', off);
-  btn.addEventListener('pointercancel', off);
-});
+// =========================================================================
+// 4. FURNITURE PLACEMENT & MULTI-HOUSE MANAGEMENT
+// =========================================================================
+function placeSelectedFurniture() {
+  const h = getActiveHouse();
+  if (!Array.isArray(h.customFurniture)) h.customFurniture = [];
+  const offsetX = activeHouseIndex * HOUSE_SPACING;
+
+  let localX, localY, localZ, rotY;
+  if (viewMode === 'orbit') {
+    const count = h.customFurniture.length;
+    localX = ((count % 3) - 1) * 1.6;
+    localZ = Math.floor(count / 3) * 1.4 - 1.0;
+    localY = baseH + 0.14;
+    rotY = 0;
+  } else {
+    const dist = 2.0;
+    localX = (player.x + Math.sin(player.yaw) * dist) - offsetX;
+    localZ = player.z + Math.cos(player.yaw) * dist;
+    localY = player.y + 0.14;
+    rotY = player.yaw + Math.PI;
+  }
+
+  h.customFurniture.push({
+    type: selectedFurnitureType,
+    x: Number(localX.toFixed(2)),
+    y: Number(localY.toFixed(2)),
+    z: Number(localZ.toFixed(2)),
+    rotY: Number(rotY.toFixed(2))
+  });
+  rebuildTown();
+  syncUI();
+}
+
+function addNeighborHouse() {
+  const nextSample = SAMPLE_HOUSES[houses.length % SAMPLE_HOUSES.length];
+  const clone = structuredClone(nextSample.data);
+  clone.title = `${clone.title} #${houses.length + 1}`;
+  houses.push(clone);
+  activeHouseIndex = houses.length - 1;
+  orbit.targetX = activeHouseIndex * HOUSE_SPACING;
+  rebuildTown();
+  syncUI();
+}
 
 // =========================================================================
-// 4. UI WIRING
+// 5. UI WIRING
 // =========================================================================
+function updateActionButtonsVisibility() {
+  const walkActive = viewMode !== 'orbit';
+  const showAttack = enemySystem.active && !enemySystem.gameOver;
+  const showPlace = walkActive;
+  document.getElementById('action-buttons').classList.toggle('hidden', !showAttack && !showPlace);
+  document.getElementById('btn-attack').classList.toggle('hidden', !showAttack);
+  document.getElementById('btn-place-quick').classList.toggle('hidden', !showPlace);
+}
+
 function syncUI() {
+  const houseData = getActiveHouse();
   document.getElementById('overlay-title').textContent = houseData.title || 'こどもドリームハウス';
-  document.getElementById('house-subtitle').textContent = houseData.description || 'JSONから建てた3Dのおうち';
+  const sub = document.getElementById('house-subtitle');
+  if (sub) sub.textContent = houseData.description || 'JSONから建てた3Dのおうち';
+
+  // House switcher chips
+  const sw = document.getElementById('house-switcher');
+  sw.innerHTML = '';
+  houses.forEach((h, idx) => {
+    const b = document.createElement('button');
+    const active = idx === activeHouseIndex;
+    b.textContent = `🏠 家${idx + 1}`;
+    b.className = active
+      ? 'px-2 py-1 text-xs font-bold rounded-full bg-[var(--foreground)] text-[var(--background)] shadow'
+      : 'px-2 py-1 text-xs font-medium rounded-full bg-[var(--card)]/90 border border-[var(--border)] shadow-sm';
+    b.onclick = () => {
+      activeHouseIndex = idx;
+      orbit.targetX = idx * HOUSE_SPACING;
+      if (viewMode !== 'orbit') {
+        player.x = idx * HOUSE_SPACING;
+        player.z = 9.8;
+        player.yaw = Math.PI;
+        currentFloor = 1;
+      }
+      rebuildTown();
+      syncUI();
+    };
+    sw.appendChild(b);
+  });
 
   document.getElementById('color-wall').value = houseData.colors.wall || '#FFF4D9';
   document.getElementById('color-roof').value = houseData.colors.roof || '#E85A4F';
@@ -609,6 +803,12 @@ function syncUI() {
   document.querySelectorAll('[data-garden]').forEach(b => {
     b.classList.toggle('active', b.dataset.garden === houseData.garden.style);
   });
+  document.querySelectorAll('[data-furn]').forEach(b => {
+    b.classList.toggle('active', b.dataset.furn === selectedFurnitureType);
+  });
+
+  const count = Array.isArray(houseData.customFurniture) ? houseData.customFurniture.length : 0;
+  document.getElementById('furniture-count').textContent = `置いた家具（家${activeHouseIndex + 1}）: ${count}個`;
 
   const floors = Math.max(1, Math.min(3, Number(houseData.structure.floors) || 1));
   if (currentFloor > floors) currentFloor = 1;
@@ -629,53 +829,117 @@ function syncUI() {
 
 function setViewMode(mode) {
   viewMode = mode;
-  ['orbit', 'tps', 'fps'].forEach(m => {
+  ['orbit', 'fps', 'tps'].forEach(m => {
     const btn = document.getElementById(`mode-${m}`);
     const active = m === mode;
     btn.className = active
-      ? 'px-2.5 py-1.5 text-xs font-medium rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] transition'
-      : 'px-2.5 py-1.5 text-xs font-medium rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition';
+      ? 'px-2 py-1 text-xs font-semibold rounded-md border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] transition'
+      : 'px-2 py-1 text-xs font-semibold rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition';
   });
-  document.getElementById('walk-pad').classList.toggle('hidden', mode === 'orbit');
-  document.getElementById('door-badge').classList.toggle('hidden', mode === 'orbit');
+  document.getElementById('joystick-zone').classList.toggle('hidden', mode === 'orbit');
+  document.getElementById('fps-crosshair').classList.toggle('hidden', mode !== 'fps');
   document.getElementById('overlay-hint').textContent =
     mode === 'orbit'
-      ? 'ドラッグで回転 / ホイールで拡大縮小'
-      : 'WASD・矢印キー・右下パッドで移動 / 玄関から中に入れます';
+      ? 'ドラッグで回転 / ホイールでズーム'
+      : '左スティック(WASD)で移動 / 画面ドラッグでFPS視点';
+  updateActionButtonsVisibility();
   syncUI();
 }
 
+// Header & Mobile Drawer buttons
 document.getElementById('mode-orbit').onclick = () => setViewMode('orbit');
-document.getElementById('mode-tps').onclick = () => setViewMode('tps');
 document.getElementById('mode-fps').onclick = () => setViewMode('fps');
+document.getElementById('mode-tps').onclick = () => setViewMode('tps');
 document.getElementById('time-day').onclick = () => applyTimeOfDay('day');
 document.getElementById('time-sunset').onclick = () => applyTimeOfDay('sunset');
 document.getElementById('time-night').onclick = () => applyTimeOfDay('night');
-document.getElementById('btn-cutaway').onclick = () => {
-  cutaway = !cutaway;
-  document.getElementById('btn-cutaway').textContent = cutaway ? '🏠 屋根をもどす' : '✂️ 屋根をとる';
-  rebuildHouse();
+document.getElementById('btn-add-house').onclick = addNeighborHouse;
+
+document.getElementById('btn-enemy-mode').onclick = () => {
+  const next = !enemySystem.active;
+  enemySystem.setActive(next);
+  const btn = document.getElementById('btn-enemy-mode');
+  btn.className = next
+    ? 'px-2 py-1 text-xs font-semibold rounded-md border border-rose-600 bg-rose-600 text-white transition'
+    : 'px-2 py-1 text-xs font-semibold rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition';
+  if (next && viewMode === 'orbit') {
+    setViewMode('fps');
+  }
 };
 
+document.getElementById('btn-retry-enemy').onclick = () => enemySystem.reset();
+document.getElementById('btn-attack').addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  fireAttack();
+});
+document.getElementById('btn-place-quick').addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  placeSelectedFurniture();
+});
+
+const sidePanel = document.getElementById('side-panel');
+document.getElementById('btn-toggle-menu').onclick = () => {
+  sidePanel.classList.toggle('translate-y-full');
+};
+document.getElementById('btn-close-menu').onclick = () => {
+  sidePanel.classList.add('translate-y-full');
+};
+
+document.getElementById('btn-cutaway').onclick = () => {
+  cutaway = !cutaway;
+  document.getElementById('btn-cutaway').textContent = cutaway ? '🏠 戻す' : '✂️ 屋根';
+  rebuildTown();
+};
+
+// Tabs
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.onclick = () => {
     const target = btn.dataset.tab;
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
-    ['customize', 'json', 'prompt'].forEach(t => {
+    ['customize', 'furniture', 'json', 'prompt'].forEach(t => {
       document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== target);
     });
   };
 });
 
-// Color presets
+// Furniture Catalog UI
+const furnWrap = document.getElementById('furniture-catalog');
+FURNITURE_CATALOG.forEach(item => {
+  const b = document.createElement('button');
+  b.dataset.furn = item.id;
+  b.className = 'furn-btn p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-semibold text-left transition';
+  b.textContent = item.label;
+  b.onclick = () => {
+    selectedFurnitureType = item.id;
+    syncUI();
+  };
+  furnWrap.appendChild(b);
+});
+
+document.getElementById('btn-place-furniture').onclick = placeSelectedFurniture;
+document.getElementById('btn-undo-furniture').onclick = () => {
+  const h = getActiveHouse();
+  if (Array.isArray(h.customFurniture) && h.customFurniture.length > 0) {
+    h.customFurniture.pop();
+    rebuildTown();
+    syncUI();
+  }
+};
+document.getElementById('btn-clear-furniture').onclick = () => {
+  getActiveHouse().customFurniture = [];
+  rebuildTown();
+  syncUI();
+};
+
+// Color presets & pickers
 const cpWrap = document.getElementById('color-presets');
 COLOR_PRESETS.forEach(p => {
   const b = document.createElement('button');
   b.className = 'swatch-btn flex items-center gap-2 p-2 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-left text-xs transition';
   b.innerHTML = `<span class="flex -space-x-1 shrink-0"><span class="w-4 h-4 rounded-full border border-black/15" style="background:${p.wall}"></span><span class="w-4 h-4 rounded-full border border-black/15" style="background:${p.roof}"></span></span><span class="truncate font-medium">${p.name}</span>`;
   b.onclick = () => {
-    houseData.colors = { wall: p.wall, roof: p.roof, door: p.door, windowFrame: p.windowFrame };
-    rebuildHouse(); syncUI();
+    getActiveHouse().colors = { wall: p.wall, roof: p.roof, door: p.door, windowFrame: p.windowFrame };
+    rebuildTown(); syncUI();
   };
   cpWrap.appendChild(b);
 });
@@ -683,9 +947,9 @@ COLOR_PRESETS.forEach(p => {
 ['wall', 'roof', 'door', 'window'].forEach(key => {
   document.getElementById(`color-${key}`).addEventListener('input', e => {
     const field = key === 'window' ? 'windowFrame' : key;
-    houseData.colors[field] = e.target.value;
-    rebuildHouse();
-    document.getElementById('json-textarea').value = JSON.stringify(houseData, null, 2);
+    getActiveHouse().colors[field] = e.target.value;
+    rebuildTown();
+    document.getElementById('json-textarea').value = JSON.stringify(getActiveHouse(), null, 2);
   });
 });
 
@@ -696,7 +960,7 @@ Object.entries(INTERIOR_STYLES).forEach(([id, st]) => {
   b.dataset.interior = id;
   b.className = 'pattern-btn flex items-center gap-2 p-2 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-medium transition';
   b.innerHTML = `<span class="w-3.5 h-3.5 rounded-sm shrink-0 border border-black/15" style="background:${st.sofa}"></span><span class="truncate">${st.name}</span>`;
-  b.onclick = () => { houseData.interior.style = id; rebuildHouse(); syncUI(); };
+  b.onclick = () => { getActiveHouse().interior.style = id; rebuildTown(); syncUI(); };
   intWrap.appendChild(b);
 });
 
@@ -706,15 +970,15 @@ GARDEN_STYLES.forEach(g => {
   b.dataset.garden = g.id;
   b.className = 'pattern-btn p-2 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-medium text-left transition';
   b.textContent = g.name;
-  b.onclick = () => { houseData.garden.style = g.id; rebuildHouse(); syncUI(); };
+  b.onclick = () => { getActiveHouse().garden.style = g.id; rebuildTown(); syncUI(); };
   garWrap.appendChild(b);
 });
 
-document.getElementById('select-roof').onchange = e => { houseData.structure.roofType = e.target.value; rebuildHouse(); syncUI(); };
-document.getElementById('select-wall-mat').onchange = e => { houseData.structure.wallMaterial = e.target.value; rebuildHouse(); syncUI(); };
-document.getElementById('select-floors').onchange = e => { houseData.structure.floors = Number(e.target.value); rebuildHouse(); syncUI(); };
-document.getElementById('chk-chimney').onchange = e => { houseData.structure.chimney = e.target.checked; rebuildHouse(); syncUI(); };
-document.getElementById('chk-balcony').onchange = e => { houseData.structure.balcony = e.target.checked; rebuildHouse(); syncUI(); };
+document.getElementById('select-roof').onchange = e => { getActiveHouse().structure.roofType = e.target.value; rebuildTown(); syncUI(); };
+document.getElementById('select-wall-mat').onchange = e => { getActiveHouse().structure.wallMaterial = e.target.value; rebuildTown(); syncUI(); };
+document.getElementById('select-floors').onchange = e => { getActiveHouse().structure.floors = Number(e.target.value); rebuildTown(); syncUI(); };
+document.getElementById('chk-chimney').onchange = e => { getActiveHouse().structure.chimney = e.target.checked; rebuildTown(); syncUI(); };
+document.getElementById('chk-balcony').onchange = e => { getActiveHouse().structure.balcony = e.target.checked; rebuildTown(); syncUI(); };
 
 // Sample presets
 const spWrap = document.getElementById('sample-presets');
@@ -723,9 +987,9 @@ SAMPLE_HOUSES.forEach(s => {
   b.className = 'p-2 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-medium text-left transition truncate';
   b.textContent = s.label;
   b.onclick = () => {
-    houseData = structuredClone(s.data);
+    houses[activeHouseIndex] = structuredClone(s.data);
     currentFloor = 1;
-    rebuildHouse(); syncUI();
+    rebuildTown(); syncUI();
     setJsonStatus('✅ サンプルを読み込みました', 'text-[var(--success)]');
   };
   spWrap.appendChild(b);
@@ -744,17 +1008,18 @@ function applyJsonString(raw) {
     if (!parsed.structure || !parsed.colors) {
       throw new Error('structure と colors フィールドが必要です');
     }
-    houseData = {
+    houses[activeHouseIndex] = {
       title: parsed.title || 'こどもドリームハウス',
       description: parsed.description || '',
       structure: { width: 10, depth: 8, floors: 1, roofType: 'gable', wallMaterial: 'plaster', chimney: false, balcony: false, ...parsed.structure },
       openings: { doorPosition: 'center', doorStyle: 'normal', windows: [], ...parsed.openings },
       colors: { wall: '#FFF4D9', roof: '#E85A4F', door: '#8D5524', windowFrame: '#FFFFFF', ...parsed.colors },
       interior: { style: 'natural', rooms: ['living'], ...parsed.interior },
-      garden: { style: 'flower', extras: [], ...parsed.garden }
+      garden: { style: 'flower', extras: [], ...parsed.garden },
+      customFurniture: Array.isArray(parsed.customFurniture) ? parsed.customFurniture : []
     };
     currentFloor = 1;
-    rebuildHouse(); syncUI();
+    rebuildTown(); syncUI();
     setJsonStatus('✅ JSONから3Dの家を建てました！', 'text-[var(--success)]');
   } catch (err) {
     setJsonStatus(`❌ JSONエラー: ${err.message}`, 'text-[var(--error)]');
@@ -777,11 +1042,11 @@ document.getElementById('json-file-input').onchange = e => {
 };
 
 document.getElementById('btn-download-json').onclick = () => {
-  const blob = new Blob([JSON.stringify(houseData, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(getActiveHouse(), null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'dream-house.json';
+  a.download = `dream-house-${activeHouseIndex + 1}.json`;
   a.click();
   URL.revokeObjectURL(url);
 };
@@ -791,17 +1056,17 @@ document.getElementById('btn-copy-prompt').onclick = async () => {
   const btn = document.getElementById('btn-copy-prompt');
   try {
     await navigator.clipboard.writeText(EXTERNAL_AI_PROMPT);
-    btn.textContent = '✅ コピーしました！';
-    setTimeout(() => { btn.textContent = '📋 プロンプトをコピー'; }, 2000);
+    btn.textContent = '✅ コピー完了';
+    setTimeout(() => { btn.textContent = '📋 コピー'; }, 2000);
   } catch {
     document.getElementById('ai-prompt-box').select();
     document.execCommand('copy');
-    btn.textContent = '✅ コピーしました！';
-    setTimeout(() => { btn.textContent = '📋 プロンプトをコピー'; }, 2000);
+    btn.textContent = '✅ コピー完了';
+    setTimeout(() => { btn.textContent = '📋 コピー'; }, 2000);
   }
 };
 
 // Init
-rebuildHouse();
+rebuildTown();
 syncUI();
 requestAnimationFrame(animate);
