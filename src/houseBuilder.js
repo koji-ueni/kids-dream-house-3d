@@ -64,48 +64,94 @@ function addCollider(colliders, cx, cz, w, d, floor, offsetX = 0) {
   });
 }
 
-function createWindowAssembly(ww, wh, wallT, frameMat, glassMat, backingMat) {
+function createWindowAssembly(ww, wh, wallT, frameMat, glassMat, curtainMat, rodMat, innerSign = -1) {
   const g = new THREE.Group();
-  const bar = 0.09;
-  const depth = wallT + 0.1;
-  // Outer recessed frame
+  const bar = 0.085;
+  const depth = wallT + 0.08;
+  // Outer recessed frame (leaving center completely open!)
   addBox(g, ww + bar * 2, bar, depth, frameMat, 0, wh / 2 + bar / 2, 0);
   addBox(g, ww + bar * 2, bar, depth, frameMat, 0, -wh / 2 - bar / 2, 0);
   addBox(g, bar, wh, depth, frameMat, -ww / 2 - bar / 2, 0, 0);
   addBox(g, bar, wh, depth, frameMat, ww / 2 + bar / 2, 0, 0);
-  // Sill
-  addBox(g, ww + bar * 3, 0.08, depth + 0.14, frameMat, 0, -wh / 2 - bar, 0.05);
-  // Inner dark depth backing (glows warmly at night!)
-  const back = new THREE.Mesh(new THREE.BoxGeometry(ww, wh, wallT + 0.02), backingMat);
-  g.add(back);
-  // Mullions (crossbars) slightly in front of glass
-  addBox(g, 0.045, wh, 0.04, frameMat, 0, 0, wallT / 2 + 0.035);
-  addBox(g, ww, 0.045, 0.04, frameMat, 0, 0, wallT / 2 + 0.035);
-  // Reflective glass pane on outside & inside
-  const glassOut = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), glassMat);
-  glassOut.position.z = wallT / 2 + 0.025;
-  g.add(glassOut);
-  const glassIn = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), glassMat);
-  glassIn.position.z = -(wallT / 2 + 0.025);
-  glassIn.rotation.y = Math.PI;
-  g.add(glassIn);
-  // Diagonal glass reflection glint strips
+  // Outer window sill
+  addBox(g, ww + bar * 3, 0.075, depth + 0.14, frameMat, 0, -wh / 2 - bar, -innerSign * 0.05);
+  // Thin mullions (crossbars)
+  addBox(g, 0.04, wh, 0.04, frameMat, 0, 0, 0, false, false);
+  addBox(g, ww, 0.04, 0.04, frameMat, 0, 0, 0, false, false);
+  // True transparent reflective glass pane (castShadow = false so sunlight shines through!)
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), glassMat);
+  glass.castShadow = false;
+  glass.receiveShadow = false;
+  g.add(glass);
+
+  // Subtle diagonal glass glint on outside face
   const glintMat = new THREE.MeshBasicMaterial({
     color: '#ffffff',
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.18,
     depthWrite: false
   });
-  const glint1 = new THREE.Mesh(new THREE.PlaneGeometry(ww * 0.16, wh * 0.85), glintMat);
-  glint1.position.set(-ww * 0.16, 0, wallT / 2 + 0.032);
-  glint1.rotation.z = -0.45;
-  g.add(glint1);
-  const glint2 = new THREE.Mesh(new THREE.PlaneGeometry(ww * 0.06, wh * 0.75), glintMat);
-  glint2.position.set(ww * 0.06, 0, wallT / 2 + 0.032);
-  glint2.rotation.z = -0.45;
-  g.add(glint2);
+  const glint = new THREE.Mesh(new THREE.PlaneGeometry(ww * 0.14, wh * 0.8), glintMat);
+  glint.position.set(-ww * 0.15, 0, -innerSign * 0.02);
+  glint.rotation.z = -0.45;
+  g.add(glint);
+
+  // Interior curtains & rod
+  const cz = innerSign * (wallT / 2 + 0.09);
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, ww + 0.42, 8), rodMat);
+  rod.rotation.z = Math.PI / 2;
+  rod.position.set(0, wh / 2 + 0.16, cz);
+  g.add(rod);
+  const curtH = wh + 0.28;
+  addBox(g, 0.24, curtH, 0.06, curtainMat, -ww / 2 - 0.02, 0.02, cz, false, true);
+  addBox(g, 0.24, curtH, 0.06, curtainMat, ww / 2 + 0.02, 0.02, cz, false, true);
 
   return g;
+}
+
+// Builds a wall along local X (-length/2 .. +length/2) with real rectangular cutouts for doors & windows
+function buildWallWithOpenings(parent, length, floorH, wallT, wallMat, innerWallMat, trimMat, openings, innerSign = -1) {
+  const wallGroup = new THREE.Group();
+  const sorted = [...openings]
+    .filter(o => o.w > 0.1 && o.h > 0.1)
+    .sort((a, b) => (a.pos - a.w / 2) - (b.pos - b.w / 2));
+
+  let cursor = -length / 2;
+  const rightEdge = length / 2;
+
+  const addSolidSegment = (x0, x1, y0, y1) => {
+    const segW = x1 - x0;
+    const segH = y1 - y0;
+    if (segW < 0.04 || segH < 0.04) return;
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    addBox(wallGroup, segW, segH, wallT, wallMat, cx, cy, 0, true, true);
+    addBox(wallGroup, Math.max(0.02, segW - 0.01), segH, 0.03, innerWallMat, cx, cy, innerSign * (wallT / 2 + 0.01), false, true);
+    // Baseboard trim along floor if segment touches y=0
+    if (y0 < 0.05) {
+      addBox(wallGroup, segW, 0.12, 0.03, trimMat, cx, 0.19, innerSign * (wallT / 2 + 0.028), false, true);
+    }
+  };
+
+  for (const op of sorted) {
+    const ox0 = Math.max(cursor, op.pos - op.w / 2);
+    const ox1 = Math.min(rightEdge, op.pos + op.w / 2);
+    if (ox1 <= ox0) continue;
+    // Left solid wall before opening
+    if (ox0 > cursor) addSolidSegment(cursor, ox0, 0, floorH);
+    // Below opening (sill wall)
+    if (op.yBottom > 0.05) addSolidSegment(ox0, ox1, 0, op.yBottom);
+    // Above opening (lintel wall)
+    const yTop = op.yBottom + op.h;
+    if (yTop < floorH - 0.05) addSolidSegment(ox0, ox1, yTop, floorH);
+    cursor = ox1;
+  }
+
+  // Remaining right solid wall
+  if (cursor < rightEdge) addSolidSegment(cursor, rightEdge, 0, floorH);
+
+  parent.add(wallGroup);
+  return wallGroup;
 }
 
 function createGableRoofMesh(W, H, D, roofMat, wallMat) {
@@ -207,23 +253,31 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
     metalness: 0.15
   });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: '#c8f0ff',
+    color: '#d8f3ff',
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.26,
     roughness: 0.04,
-    metalness: 0.18,
+    metalness: 0.12,
     clearcoat: 1.0,
     clearcoatRoughness: 0.04,
     reflectivity: 1.0,
-    envMapIntensity: 2.2
+    envMapIntensity: 2.0,
+    side: THREE.DoubleSide,
+    depthWrite: false
   });
-  const backingMat = new THREE.MeshStandardMaterial({
-    color: '#1e293b',
-    emissive: '#ffcf70',
-    emissiveIntensity: 0.12,
-    roughness: 0.6
+  const curtainMat = new THREE.MeshStandardMaterial({
+    color: intStyle.accent,
+    roughness: 0.92
   });
-  lampBulbs.push(backingMat);
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: '#f1f5f9',
+    roughness: 0.55
+  });
+  const gutterMat = new THREE.MeshStandardMaterial({
+    color: '#64748b',
+    metalness: 0.45,
+    roughness: 0.4
+  });
   const floorMat = new THREE.MeshStandardMaterial({
     color: intStyle.floor,
     map: sharedFloorTex,
@@ -298,46 +352,72 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
       addBox(root, 0.08, 0.9, Math.abs(stairZStart - stairZEnd), frameMat, holeMinX, y0 + 0.52, (stairZStart + stairZEnd) / 2);
     }
 
-    // Exterior walls + colliders
-    // Back wall (-Z)
-    addBox(root, W, floorH, wallT, wallMat, 0, yMid, -D / 2);
-    addBox(root, W - wallT * 2, floorH - 0.15, 0.04, innerWallMat, 0, yMid, -D / 2 + wallT * 0.53, false, true);
+    // Collect window openings per side for this floor
+    const sideOpenings = { front: [], back: [], left: [], right: [] };
+    const winList = (op.windows || []).filter(w => (w.floor || 1) === f + 1);
+    for (const w of winList) {
+      if (!sideOpenings[w.side]) continue;
+      const count = Math.max(1, Math.min(4, w.count || 2));
+      const isFrontBack = w.side === 'front' || w.side === 'back';
+      const span = (isFrontBack ? W : D) - 2.0;
+      for (let i = 0; i < count; i++) {
+        const t = count === 1 ? 0 : -0.5 + i / (count - 1);
+        const offset = t * span * 0.72;
+        if (f === 0 && w.side === 'front' && Math.abs(offset - doorX) < 1.85) continue;
+        const ww = w.shape === 'round' ? 1.05 : 1.2;
+        const wh = w.shape === 'arch' ? 1.35 : 1.08;
+        const yBottom = 1.65 - wh / 2;
+        sideOpenings[w.side].push({ pos: offset, w: ww, h: wh, yBottom, isWindow: true });
+      }
+    }
+
+    // Front door opening on floor 1
+    const doorW = op.doorStyle === 'double' ? 2.4 : 1.9;
+    const doorH = 2.35;
+    if (f === 0) {
+      sideOpenings.front.push({ pos: doorX, w: doorW, h: doorH, yBottom: 0, isWindow: false });
+    }
+
+    // Build 4 Exterior Walls with REAL cutouts (windows & door) + Baseboards
+    // 1. Back wall (-Z, rotated PI so local +Z faces -Z outside, innerSign = -1 faces +Z inside)
+    const backWall = buildWallWithOpenings(root, W, floorH, wallT, wallMat, innerWallMat, trimMat, sideOpenings.back, -1);
+    backWall.position.set(0, y0, -D / 2);
+    backWall.rotation.y = Math.PI;
     addCollider(colliders, 0, -D / 2, W, wallT + 0.2, f);
 
-    // Left wall (-X)
-    addBox(root, wallT, floorH, D, wallMat, -W / 2, yMid, 0);
-    addBox(root, 0.04, floorH - 0.15, D - wallT * 2, innerWallMat, -W / 2 + wallT * 0.53, yMid, 0, false, true);
+    // 2. Left wall (-X, rotated -PI/2 so local +Z faces -X outside, innerSign = -1 faces +X inside)
+    const leftWall = buildWallWithOpenings(root, D, floorH, wallT, wallMat, innerWallMat, trimMat, sideOpenings.left, -1);
+    leftWall.position.set(-W / 2, y0, 0);
+    leftWall.rotation.y = -Math.PI / 2;
     addCollider(colliders, -W / 2, 0, wallT + 0.2, D, f);
 
-    // Right wall (+X)
-    addBox(root, wallT, floorH, D, wallMat, W / 2, yMid, 0);
-    addBox(root, 0.04, floorH - 0.15, D - wallT * 2, innerWallMat, W / 2 - wallT * 0.53, yMid, 0, false, true);
+    // 3. Right wall (+X, rotated +PI/2 so local +Z faces +X outside, innerSign = -1 faces -X inside)
+    const rightWall = buildWallWithOpenings(root, D, floorH, wallT, wallMat, innerWallMat, trimMat, sideOpenings.right, -1);
+    rightWall.position.set(W / 2, y0, 0);
+    rightWall.rotation.y = Math.PI / 2;
     addCollider(colliders, W / 2, 0, wallT + 0.2, D, f);
 
-    // Front wall (+Z)
+    // 4. Front wall (+Z, innerSign = -1 faces -Z inside)
+    const frontWall = buildWallWithOpenings(root, W, floorH, wallT, wallMat, innerWallMat, trimMat, sideOpenings.front, -1);
+    frontWall.position.set(0, y0, D / 2);
+
     if (f === 0) {
-      const doorW = op.doorStyle === 'double' ? 2.4 : 1.9;
-      const doorH = 2.35;
       const leftEnd = doorX - doorW / 2;
       const rightStart = doorX + doorW / 2;
       const leftW = leftEnd - (-W / 2);
       const rightW = (W / 2) - rightStart;
-
-      if (leftW > 0.1) {
-        addBox(root, leftW, floorH, wallT, wallMat, -W / 2 + leftW / 2, yMid, D / 2);
-        addCollider(colliders, -W / 2 + leftW / 2, D / 2, leftW, wallT + 0.2, f);
-      }
-      if (rightW > 0.1) {
-        addBox(root, rightW, floorH, wallT, wallMat, rightStart + rightW / 2, yMid, D / 2);
-        addCollider(colliders, rightStart + rightW / 2, D / 2, rightW, wallT + 0.2, f);
-      }
-      const topH = floorH - doorH;
-      addBox(root, doorW, topH, wallT, wallMat, doorX, y0 + doorH + topH / 2, D / 2);
+      if (leftW > 0.1) addCollider(colliders, -W / 2 + leftW / 2, D / 2, leftW, wallT + 0.2, f);
+      if (rightW > 0.1) addCollider(colliders, rightStart + rightW / 2, D / 2, rightW, wallT + 0.2, f);
 
       // Door frame
       addBox(root, 0.14, doorH, wallT + 0.08, frameMat, leftEnd, y0 + doorH / 2, D / 2);
       addBox(root, 0.14, doorH, wallT + 0.08, frameMat, rightStart, y0 + doorH / 2, D / 2);
       addBox(root, doorW + 0.16, 0.14, wallT + 0.08, frameMat, doorX, y0 + doorH, D / 2);
+
+      // Front Door Awning (ひさし)
+      addBox(root, doorW + 0.9, 0.1, 1.05, roofMat, doorX, y0 + doorH + 0.26, D / 2 + 0.52);
+      addBox(root, 0.08, 0.36, 0.8, frameMat, leftEnd - 0.2, y0 + doorH + 0.05, D / 2 + 0.38);
+      addBox(root, 0.08, 0.36, 0.8, frameMat, rightStart + 0.2, y0 + doorH + 0.05, D / 2 + 0.38);
 
       // Animated Front Door (hinged on leftEnd)
       const doorPivot = new THREE.Group();
@@ -351,17 +431,27 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
         hingeX: doorX,
         hingeZ: D / 2,
         closedAngle: 0,
-        openAngle: -Math.PI * 0.56, // swings inward
+        openAngle: -Math.PI * 0.56,
         currentAngle: 0,
         floor: 0
       });
     } else {
-      addBox(root, W, floorH, wallT, wallMat, 0, yMid, D / 2);
       addCollider(colliders, 0, D / 2, W, wallT + 0.2, f);
     }
 
+    // Place true transparent windows + curtains into each cutout
+    const wallMap = { front: frontWall, back: backWall, left: leftWall, right: rightWall };
+    for (const [side, list] of Object.entries(sideOpenings)) {
+      const parentWall = wallMap[side];
+      for (const o of list) {
+        if (!o.isWindow) continue;
+        const win = createWindowAssembly(o.w, o.h, wallT, frameMat, glassMat, curtainMat, frameMat, -1);
+        win.position.set(o.pos, o.yBottom + o.h / 2, 0);
+        parentWall.add(win);
+      }
+    }
+
     // Interior Partition Wall with Animated Interior Door!
-    // Place partition near center X (slightly left to keep room for stairwell on right)
     const partX = -0.35;
     const partDoorZ = 0.2;
     const partDoorW = 1.45;
@@ -373,21 +463,28 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
     if (backSegLen > 0.3) {
       const bz = -D / 2 + wallT / 2 + backSegLen / 2;
       addBox(root, partT, floorH, backSegLen, innerWallMat, partX, yMid, bz);
+      addBox(root, partT + 0.04, 0.12, backSegLen, trimMat, partX, y0 + 0.19, bz, false, true);
       addCollider(colliders, partX, bz, partT + 0.15, backSegLen, f);
     }
     if (frontSegLen > 0.3) {
       const fz = partDoorZ + partDoorW / 2 + frontSegLen / 2;
       addBox(root, partT, floorH, frontSegLen, innerWallMat, partX, yMid, fz);
+      addBox(root, partT + 0.04, 0.12, frontSegLen, trimMat, partX, y0 + 0.19, fz, false, true);
       addCollider(colliders, partX, fz, partT + 0.15, frontSegLen, f);
     }
-    // Lintel over interior door
+    // Framed picture art on living room partition wall
+    if (f === 0 && backSegLen > 1.2) {
+      const artZ = -D / 2 + wallT / 2 + backSegLen * 0.5;
+      addBox(root, 0.05, 0.72, 0.92, doorMat, partX - partT / 2 - 0.02, y0 + 1.68, artZ, false, false);
+      const artMat = new THREE.MeshStandardMaterial({ color: intStyle.accent, roughness: 0.6 });
+      addBox(root, 0.02, 0.58, 0.78, artMat, partX - partT / 2 - 0.045, y0 + 1.68, artZ, false, false);
+    }
+
     addBox(root, partT, floorH - partDoorH, partDoorW, innerWallMat, partX, y0 + partDoorH + (floorH - partDoorH) / 2, partDoorZ);
-    // Interior door frame
     addBox(root, partT + 0.06, partDoorH, 0.09, frameMat, partX, y0 + partDoorH / 2, partDoorZ - partDoorW / 2);
     addBox(root, partT + 0.06, partDoorH, 0.09, frameMat, partX, y0 + partDoorH / 2, partDoorZ + partDoorW / 2);
     addBox(root, partT + 0.06, 0.09, partDoorW + 0.1, frameMat, partX, y0 + partDoorH, partDoorZ);
 
-    // Animated Interior Door
     const intDoorPivot = new THREE.Group();
     intDoorPivot.position.set(partX, y0, partDoorZ - partDoorW / 2 + 0.05);
     const intLeafW = partDoorW - 0.1;
@@ -414,36 +511,6 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
       const balGlass = new THREE.Mesh(new THREE.BoxGeometry(bw - 0.1, 0.85, 0.04), glassMat);
       balGlass.position.set(0, y0 + 0.58, D / 2 + 1.94);
       root.add(balGlass);
-    }
-
-    // Windows
-    const winList = (op.windows || []).filter(w => (w.floor || 1) === f + 1);
-    for (const w of winList) {
-      const count = Math.max(1, Math.min(4, w.count || 2));
-      const isFrontBack = w.side === 'front' || w.side === 'back';
-      const span = (isFrontBack ? W : D) - 2.0;
-      for (let i = 0; i < count; i++) {
-        const t = count === 1 ? 0 : -0.5 + i / (count - 1);
-        const offset = t * span * 0.72;
-        if (f === 0 && w.side === 'front' && Math.abs(offset - doorX) < 1.7) continue;
-        const wy = y0 + 1.65;
-        const ww = w.shape === 'round' ? 1.05 : 1.2;
-        const wh = w.shape === 'arch' ? 1.35 : 1.05;
-        const win = createWindowAssembly(ww, wh, wallT, frameMat, glassMat, backingMat);
-        if (w.side === 'front') {
-          win.position.set(offset, wy, D / 2);
-        } else if (w.side === 'back') {
-          win.position.set(offset, wy, -D / 2);
-          win.rotation.y = Math.PI;
-        } else if (w.side === 'left') {
-          win.position.set(-W / 2, wy, offset);
-          win.rotation.y = -Math.PI / 2;
-        } else if (w.side === 'right') {
-          win.position.set(W / 2, wy, offset);
-          win.rotation.y = Math.PI / 2;
-        }
-        root.add(win);
-      }
     }
 
     // Ceiling pendant lights (one per room!)
@@ -534,6 +601,42 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
       smokeAnchor.z = cz;
     }
   }
+
+  // Architectural Details: Corner Rain Gutters (雨どい)
+  if (!cutaway && (st.roofType || 'gable') !== 'castle') {
+    const gutterH = baseH + floors * floorH;
+    const corners = [
+      [-W / 2 - 0.14, -D / 2 - 0.14],
+      [W / 2 + 0.14, -D / 2 - 0.14],
+      [-W / 2 - 0.14, D / 2 + 0.14],
+      [W / 2 + 0.14, D / 2 + 0.14]
+    ];
+    for (const [gx, gz] of corners) {
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, gutterH, 8), gutterMat);
+      pipe.position.set(gx, gutterH / 2, gz);
+      pipe.castShadow = true;
+      root.add(pipe);
+    }
+    // Horizontal eaves gutters
+    addBox(root, W + 0.5, 0.08, 0.1, gutterMat, 0, gutterH, D / 2 + 0.22);
+    addBox(root, W + 0.5, 0.08, 0.1, gutterMat, 0, gutterH, -D / 2 - 0.22);
+  }
+
+  // Front Gate Pillar & Garden Lamp (夜に光る門柱外灯)
+  const gateX = doorX - 1.75;
+  const gateZ = D / 2 + 6.4;
+  addBox(root, 0.42, 1.35, 0.42, concreteMat, gateX, 0.675, gateZ);
+  const gateBulbMat = new THREE.MeshStandardMaterial({
+    color: '#fff3c4',
+    emissive: '#ffb703',
+    emissiveIntensity: 0.15
+  });
+  lampBulbs.push(gateBulbMat);
+  addBox(root, 0.24, 0.26, 0.24, gateBulbMat, gateX, 1.48, gateZ, false, false);
+  const gateLight = new THREE.PointLight('#ffd166', 0, 8, 1.8);
+  gateLight.position.set(gateX, 1.65, gateZ);
+  root.add(gateLight);
+  indoorLights.push(gateLight);
 
   // User-placed custom furniture
   if (Array.isArray(houseData.customFurniture)) {
