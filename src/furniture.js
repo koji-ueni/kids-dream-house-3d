@@ -224,26 +224,108 @@ export function createToyBlocks(accentColor, sofaColor) {
   return g;
 }
 
+export function createBathtub() {
+  const g = new THREE.Group();
+  const tubMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.2, metalness: 0.05 });
+  const waterMat = new THREE.MeshPhysicalMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.72, roughness: 0.08 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.2 });
+
+  // Outer tub walls
+  box(g, 1.45, 0.52, 0.1, tubMat, 0, 0.26, -0.35);
+  box(g, 1.45, 0.52, 0.1, tubMat, 0, 0.26, 0.35);
+  box(g, 0.1, 0.52, 0.8, tubMat, -0.68, 0.26, 0);
+  box(g, 0.1, 0.52, 0.8, tubMat, 0.68, 0.26, 0);
+  box(g, 1.35, 0.12, 0.7, tubMat, 0, 0.06, 0);
+  // Water surface
+  box(g, 1.24, 0.04, 0.58, waterMat, 0, 0.4, 0, false, false);
+  // Faucet & shower pipe
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.15, 8), metalMat);
+  pipe.position.set(0.62, 0.85, -0.25);
+  g.add(pipe);
+  box(g, 0.22, 0.04, 0.05, metalMat, 0.52, 0.65, -0.25);
+  box(g, 0.16, 0.05, 0.1, metalMat, 0.54, 1.42, -0.25);
+  return g;
+}
+
+export function createStudyDeskWithChair(woodColor) {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: woodColor, roughness: 0.5 });
+  const metal = new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.6, roughness: 0.35 });
+  const lampShade = new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#facc15', emissiveIntensity: 0.6 });
+
+  // Desk
+  box(g, 1.25, 0.07, 0.65, wood, 0, 0.74, 0);
+  box(g, 0.07, 0.72, 0.6, wood, -0.56, 0.36, 0);
+  box(g, 0.07, 0.72, 0.6, wood, 0.56, 0.36, 0);
+  // Desk lamp
+  box(g, 0.14, 0.03, 0.14, metal, 0.42, 0.79, -0.18);
+  box(g, 0.03, 0.32, 0.03, metal, 0.42, 0.95, -0.18);
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.14, 10), lampShade);
+  shade.position.set(0.36, 1.12, -0.14);
+  shade.rotation.z = 0.5;
+  g.add(shade);
+
+  // Swivel chair in front of desk
+  const cx = 0, cz = 0.52;
+  const seatMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.75 });
+  box(g, 0.44, 0.06, 0.44, seatMat, cx, 0.44, cz);
+  box(g, 0.42, 0.44, 0.06, seatMat, cx, 0.68, cz + 0.2);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.36, 8), metal);
+  stem.position.set(cx, 0.24, cz);
+  g.add(stem);
+  box(g, 0.42, 0.04, 0.05, metal, cx, 0.06, cz);
+  box(g, 0.05, 0.04, 0.42, metal, cx, 0.06, cz);
+
+  return g;
+}
+
+export function createChair(color = '#dc2626') {
+  const g = new THREE.Group();
+  const seatMat = new THREE.MeshStandardMaterial({ color, roughness: 0.75 });
+  const legMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.4, roughness: 0.5 });
+
+  box(g, 0.48, 0.07, 0.48, seatMat, 0, 0.44, 0);
+  box(g, 0.48, 0.48, 0.07, seatMat, 0, 0.7, -0.21);
+  for (const lx of [-0.2, 0.2]) {
+    for (const lz of [-0.2, 0.2]) {
+      box(g, 0.045, 0.42, 0.045, legMat, lx, 0.21, lz);
+    }
+  }
+  return g;
+}
+
 export const FURNITURE_CATALOG = [
   { id: 'sofa', label: '🛋️ ソファ' },
   { id: 'table', label: '🪵 テーブル' },
   { id: 'tv', label: '📺 テレビ台' },
   { id: 'bed', label: '🛏️ ベッド' },
+  { id: 'study_desk', label: '💻 勉強机' },
+  { id: 'chair', label: '🪑 いす' },
+  { id: 'kitchen', label: '🍳 キッチン' },
+  { id: 'bathtub', label: '🛁 お風呂' },
   { id: 'bookshelf', label: '📚 本棚' },
   { id: 'plant', label: '🪴 観葉植物' },
   { id: 'lamp', label: '💡 ランプ' },
   { id: 'blocks', label: '🧸 おもちゃ' }
 ];
 
-export function createFurnitureByType(type, style) {
+export function createFurnitureByType(type, style, overrideColor = null) {
   switch (type) {
-    case 'sofa': return createDetailedSofa(style.sofa, style.accent, style.table);
-    case 'table': return createCoffeeTable(style.table);
-    case 'tv': return createTVUnit(style.table);
-    case 'bed': return createDetailedBed(style.bed, style.table);
-    case 'bookshelf': return createDetailedBookshelf(style.table);
+    case 'sofa': return createDetailedSofa(overrideColor || style.sofa, style.accent, style.table);
+    case 'table': return createCoffeeTable(overrideColor || style.table);
+    case 'tv':
+    case 'tv_unit': return createTVUnit(overrideColor || style.table);
+    case 'bed': return createDetailedBed(overrideColor || style.bed, style.table);
+    case 'study_desk':
+    case 'study_desk_with_lamp': return createStudyDeskWithChair(overrideColor || style.table);
+    case 'chair': return createChair(overrideColor || '#dc2626');
+    case 'kitchen':
+    case 'kitchen_sink_counter': return createDetailedKitchen(style.table, overrideColor || style.accent);
+    case 'bathtub':
+    case 'bathtub_with_shower': return createBathtub();
+    case 'bookshelf': return createDetailedBookshelf(overrideColor || style.table);
     case 'plant': return createPottedPlant();
-    case 'lamp': return createFloorLamp(style.accent);
+    case 'lamp': return createFloorLamp(overrideColor || style.accent);
     case 'blocks': return createToyBlocks(style.accent, style.sofa);
     default: return createPottedPlant();
   }

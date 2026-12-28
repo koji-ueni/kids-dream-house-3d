@@ -539,7 +539,7 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
     }
 
     // Interior furniture + stairs
-    buildInterior(root, colliders, stairZones, f, y0, floorH, W, D, intStyle, floors, stairX, stairW, stairZStart, stairZEnd);
+    buildInterior(root, colliders, stairZones, f, y0, floorH, W, D, intStyle, floors, stairX, stairW, stairZStart, stairZEnd, houseData.rooms, st.stairs);
   }
 
   // Roof
@@ -550,6 +550,21 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
       const gable = createGableRoofMesh(W, 2.7, D, roofMat, wallMat);
       gable.position.set(0, roofY, 0);
       root.add(gable);
+    } else if (rType === 'asymmetric') {
+      // Left pitched tile roof + right flat modern roof (matches child's drawing!)
+      const leftW = W * 0.36;
+      const rightW = W - leftW;
+      const slopeH = 2.4;
+      const slopeLen = Math.hypot(leftW + 0.5, slopeH);
+      const ang = Math.atan2(slopeH, leftW + 0.5);
+      const slope = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.16, D + 0.8), roofMat);
+      slope.position.set(-W / 2 + leftW / 2 - 0.15, roofY + slopeH / 2, 0);
+      slope.rotation.z = ang;
+      slope.castShadow = true;
+      slope.receiveShadow = true;
+      root.add(slope);
+      // Right flat roof deck
+      addBox(root, rightW + 0.5, 0.3, D + 0.5, roofMat, -W / 2 + leftW + rightW / 2, roofY + 0.15, 0);
     } else if (rType === 'pyramid') {
       const cone = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(W, D) * 0.56, 3.4, 4), roofMat);
       cone.position.set(0, roofY + 1.7, 0);
@@ -673,7 +688,7 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
   return { root, indoorLights, lampBulbs, smokeAnchor, baseH, floorH, colliders, animatedDoors, stairZones, swayTrees, width: W, depth: D, offsetX };
 }
 
-function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, st, totalFloors, stairX, stairW, stairZStart, stairZEnd) {
+function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, st, totalFloors, stairX, stairW, stairZStart, stairZEnd, v2Rooms = null, stairsConfig = null) {
   const rugMat = new THREE.MeshStandardMaterial({ color: st.rug, roughness: 0.95 });
   const sofaMat = new THREE.MeshStandardMaterial({ color: st.sofa, roughness: 0.85 });
   const tableMat = new THREE.MeshStandardMaterial({ color: st.table, roughness: 0.55 });
@@ -682,15 +697,43 @@ function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, 
   // Left room rug
   addBox(root, W * 0.32, 0.03, D * 0.36, rugMat, -W * 0.27, y0 + 0.155, 0.1, false, true);
 
-  if (floorIdx === 0) {
-    // Left room: Living room (Detailed Sofa + Coffee Table + TV Unit + Bookshelf + Plant)
+  const floorRooms = Array.isArray(v2Rooms) ? v2Rooms.filter(r => (r.floor || 1) === floorIdx + 1) : [];
+
+  if (floorRooms.length > 0) {
+    // V2 Schema: Zone-based room furniture placement
+    for (const room of floorRooms) {
+      let baseX = 0;
+      let baseZ = -D * 0.18;
+      if (room.zone === 'left') baseX = -W * 0.28;
+      else if (room.zone === 'center') baseX = 0.65;
+      else if (room.zone === 'center-right') baseX = W * 0.12;
+      else if (room.zone === 'right') baseX = W * 0.22;
+      else if (room.zone === 'under_stairs') {
+        baseX = stairX - 0.1;
+        baseZ = -D / 2 + 1.0;
+      }
+
+      const items = Array.isArray(room.furniture) ? room.furniture : [];
+      items.forEach((fItem, idx) => {
+        const count = Math.max(1, Math.min(4, Number(fItem.count) || 1));
+        for (let c = 0; c < count; c++) {
+          const mesh = createFurnitureByType(fItem.type, st, fItem.color || null);
+          const spreadX = (idx - (items.length - 1) / 2) * 1.65 + (c - (count - 1) / 2) * 0.72;
+          const fx = Math.max(-W / 2 + 1.1, Math.min(W / 2 - 1.1, baseX + spreadX));
+          const fz = fItem.placement === 'back' ? -D / 2 + 0.85 : baseZ + (idx % 2) * 0.8;
+          mesh.position.set(fx, y0 + 0.14, fz);
+          root.add(mesh);
+        }
+      });
+    }
+  } else if (floorIdx === 0) {
+    // Default 1F layout
     const sx = -W * 0.28, sz = -D * 0.25;
     const sofa = createDetailedSofa(st.sofa, st.accent, st.table);
     sofa.position.set(sx, y0 + 0.14, sz);
     root.add(sofa);
     addCollider(colliders, sx, sz, 2.25, 0.92, floorIdx);
 
-    // Coffee table
     addBox(root, 1.25, 0.08, 0.68, tableMat, sx, y0 + 0.55, sz + 1.15);
     addBox(root, 0.08, 0.4, 0.08, tableMat, sx - 0.52, y0 + 0.35, sz + 0.88);
     addBox(root, 0.08, 0.4, 0.08, tableMat, sx + 0.52, y0 + 0.35, sz + 0.88);
@@ -698,25 +741,21 @@ function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, 
     addBox(root, 0.08, 0.4, 0.08, tableMat, sx + 0.52, y0 + 0.35, sz + 1.42);
     addCollider(colliders, sx, sz + 1.15, 1.25, 0.68, floorIdx);
 
-    // TV unit facing sofa
     const tv = createTVUnit(st.table);
     tv.position.set(sx, y0 + 0.14, D / 2 - 0.55);
     tv.rotation.y = Math.PI;
     root.add(tv);
     addCollider(colliders, sx, D / 2 - 0.55, 1.7, 0.45, floorIdx);
 
-    // Potted plant in corner
     const plant = createPottedPlant();
     plant.position.set(-W / 2 + 0.65, y0 + 0.14, -D / 2 + 0.65);
     root.add(plant);
 
-    // Detailed Bookshelf with colorful books
     const shelf = createDetailedBookshelf(st.table);
     shelf.position.set(-W / 2 + 0.44, y0 + 0.14, D * 0.16);
     root.add(shelf);
     addCollider(colliders, -W / 2 + 0.46, D * 0.16, 0.5, 1.45, floorIdx);
 
-    // Right room: Detailed Kitchen + Fridge
     const kx = W * 0.15, kz = -D / 2 + 0.65;
     const kitchen = createDetailedKitchen(st.table, st.accent);
     kitchen.position.set(kx, y0 + 0.14, kz);
@@ -724,7 +763,7 @@ function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, 
     addCollider(colliders, kx, kz, 2.25, 0.8, floorIdx);
     addCollider(colliders, kx + 1.56, kz, 0.85, 0.85, floorIdx);
   } else {
-    // Left room: Detailed Bedroom + Plant
+    // Default 2F+ layout
     const bx = -W * 0.28, bz = -D * 0.22;
     const bed = createDetailedBed(st.bed, st.table);
     bed.position.set(bx, y0 + 0.14, bz);
@@ -735,7 +774,6 @@ function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, 
     plant.position.set(-W / 2 + 0.65, y0 + 0.14, D / 2 - 0.65);
     root.add(plant);
 
-    // Right room: Desk + Toy blocks
     const dx = W * 0.14, dz = -D * 0.26;
     addBox(root, 1.45, 0.08, 0.75, tableMat, dx, y0 + 0.78, dz);
     addBox(root, 0.1, 0.64, 0.68, tableMat, dx - 0.64, y0 + 0.46, dz);
@@ -746,16 +784,29 @@ function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, 
     addBox(root, 0.45, 0.45, 0.45, sofaMat, W * 0.18, y0 + 0.38, D * 0.25);
   }
 
+  // Optional under-stairs bathroom on 1F
+  if (floorIdx === 0 && stairsConfig?.underStairsRoom === 'bathroom') {
+    const tub = createFurnitureByType('bathtub', st);
+    tub.position.set(stairX - 0.15, y0 + 0.14, -D / 2 + 0.9);
+    root.add(tub);
+  }
+
   // Walkable Stairs to next floor!
   if (floorIdx < totalFloors - 1) {
     const steps = 10;
     const stepH = floorH / steps;
     const totalZ = stairZStart - stairZEnd;
     const stepD = totalZ / steps;
+    const slatMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.5 });
     for (let s = 0; s < steps; s++) {
       const sz = stairZStart - (s + 0.5) * stepD;
       const sy = y0 + (s + 0.5) * stepH;
       addBox(root, stairW, stepH, stepD + 0.04, tableMat, stairX, sy, sz);
+      // Vertical slat railing (matches child's drawing!)
+      if (stairsConfig?.railing === 'vertical_slats' || stairsConfig?.type === 'switchback') {
+        const postH = floorH - (s * stepH) + 0.6;
+        addBox(root, 0.05, postH, 0.05, slatMat, stairX - stairW / 2, y0 + s * stepH + postH / 2, sz, false, false);
+      }
     }
     stairZones.push({
       minX: stairX - stairW / 2 - 0.15,
