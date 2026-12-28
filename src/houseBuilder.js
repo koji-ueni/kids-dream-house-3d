@@ -451,11 +451,59 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
       }
     }
 
-    // Dynamic Interior Partition Walls based on structure.layout or rooms[] count!
+    // Dynamic Interior Partition Walls: Priority 1 = floorGrids[f] (ASCII grid), Priority 2 = structure.layout
+    const floorGrid = Array.isArray(houseData.floorGrids) ? houseData.floorGrids[f] : null;
     const floorRoomsForLayout = Array.isArray(houseData.rooms)
       ? houseData.rooms.filter(r => (r.floor || 1) === f + 1 && r.zone !== 'under_stairs')
       : [];
     let floorLayout = st.layout || (floorRoomsForLayout.length >= 3 ? 'three_rooms' : floorRoomsForLayout.length === 1 ? 'open' : 'split_lr');
+
+    if (Array.isArray(floorGrid) && floorGrid.length > 0) {
+      // Grid-based custom room layout! ('#' = interior wall, 'D' = animated door)
+      const rows = floorGrid.length;
+      const cols = Math.max(...floorGrid.map(r => String(r).length));
+      if (cols > 0 && rows > 0) {
+        const innerW = W - wallT * 2;
+        const innerD = D - wallT * 2;
+        const cellW = innerW / cols;
+        const cellD = innerD / rows;
+        const pDoorH = 2.25;
+        for (let r = 0; r < rows; r++) {
+          const rowStr = String(floorGrid[r]);
+          for (let c = 0; c < rowStr.length; c++) {
+            const ch = rowStr[c];
+            const cx = -innerW / 2 + (c + 0.5) * cellW;
+            const cz = -innerD / 2 + (r + 0.5) * cellD;
+            if (ch === '#') {
+              const bw = Math.min(cellW, 0.24);
+              const bd = Math.min(cellD, 0.24);
+              // Stretch along neighboring '#' cells for clean connected walls
+              const hasH = (rowStr[c - 1] === '#' || rowStr[c + 1] === '#' || rowStr[c - 1] === 'D' || rowStr[c + 1] === 'D');
+              const hasV = ((floorGrid[r - 1] && (floorGrid[r - 1][c] === '#' || floorGrid[r - 1][c] === 'D')) ||
+                            (floorGrid[r + 1] && (floorGrid[r + 1][c] === '#' || floorGrid[r + 1][c] === 'D')));
+              const wSeg = hasH ? cellW : bw;
+              const dSeg = hasV ? cellD : bd;
+              addBox(root, wSeg, floorH, dSeg, innerWallMat, cx, yMid, cz);
+              addBox(root, wSeg + 0.03, 0.12, dSeg + 0.03, trimMat, cx, y0 + 0.19, cz, false, true);
+              addCollider(colliders, cx, cz, wSeg + 0.1, dSeg + 0.1, f);
+            } else if (ch === 'D') {
+              const doorSpan = Math.min(cellW, cellD, 1.45);
+              addBox(root, doorSpan, floorH - pDoorH, 0.18, innerWallMat, cx, y0 + pDoorH + (floorH - pDoorH) / 2, cz);
+              const pPivot = new THREE.Group();
+              pPivot.position.set(cx - doorSpan / 2, y0, cz);
+              addBox(pPivot, doorSpan - 0.08, pDoorH - 0.06, 0.08, innerDoorMat, (doorSpan - 0.08) / 2, pDoorH / 2, 0);
+              addBox(pPivot, 0.1, 0.1, 0.16, knobMat, doorSpan - 0.22, 1.0, 0);
+              root.add(pPivot);
+              animatedDoors.push({
+                pivot: pPivot, hingeX: cx, hingeZ: cz,
+                closedAngle: 0, openAngle: Math.PI * 0.52, currentAngle: 0, floor: f
+              });
+            }
+          }
+        }
+      }
+      floorLayout = 'grid_handled';
+    }
 
     const buildVerticalPartition = (px, doorZ) => {
       const pDoorW = 1.45;
@@ -673,6 +721,44 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
   gateLight.position.set(gateX, 1.65, gateZ);
   root.add(gateLight);
   indoorLights.push(gateLight);
+
+  // Free-form customShapes[] (slides, towers, stars, ponds, tunnels, original kids' creations!)
+  if (Array.isArray(houseData.customShapes)) {
+    for (const s of houseData.customShapes) {
+      const w = Math.max(0.05, Math.min(24, Number(s.w) || 1));
+      const h = Math.max(0.05, Math.min(24, Number(s.h) || 1));
+      const d = Math.max(0.05, Math.min(24, Number(s.d) || 1));
+      let geo;
+      if (s.shape === 'cylinder') {
+        geo = new THREE.CylinderGeometry(w / 2, d / 2, h, 16);
+      } else if (s.shape === 'cone') {
+        geo = new THREE.ConeGeometry(w / 2, h, 16);
+      } else if (s.shape === 'sphere') {
+        geo = new THREE.SphereGeometry(w / 2, 16, 12);
+      } else {
+        geo = new THREE.BoxGeometry(w, h, d);
+      }
+      const col = s.color || '#ff595e';
+      let mat;
+      if (s.material === 'glass') {
+        mat = new THREE.MeshPhysicalMaterial({ color: col, transparent: true, opacity: 0.45, roughness: 0.06, clearcoat: 1.0 });
+      } else if (s.material === 'metal') {
+        mat = new THREE.MeshStandardMaterial({ color: col, metalness: 0.8, roughness: 0.25 });
+      } else if (s.material === 'glow') {
+        mat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.1, roughness: 0.3 });
+      } else if (s.material === 'wood') {
+        mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.65 });
+      } else {
+        mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 });
+      }
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(Number(s.x) || 0, Number(s.y) || h / 2, Number(s.z) || 0);
+      mesh.rotation.set(Number(s.rotX) || 0, Number(s.rotY) || 0, Number(s.rotZ) || 0);
+      mesh.castShadow = s.material !== 'glass';
+      mesh.receiveShadow = true;
+      root.add(mesh);
+    }
+  }
 
   // User-placed custom furniture
   if (Array.isArray(houseData.customFurniture)) {

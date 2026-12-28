@@ -58,6 +58,19 @@ const EXTERNAL_AI_PROMPT = `あなたは子どもの描いた絵から3Dの家�
       ]
     }
   ],
+  "floorGrids": [
+    "<任意: 階ごとの自由なマス目間取り（1F, 2F...の配列）。例: ['...#...', '...D...', '...#...'] ('#'=室内壁, 'D'=室内ドア, '.'=部屋・通路)。複雑な間取りにしたい時だけ指定>"
+  ],
+  "customShapes": [
+    {
+      "shape": "<'box' | 'cylinder' | 'cone' | 'sphere'>",
+      "x": "<数値: 中心0, 左右>", "y": "<数値: 地面0, 高さ>", "z": "<数値: 中心0, 前後>",
+      "w": "<幅/直径>", "h": "<高さ>", "d": "<奥行/底径>",
+      "rotX": 0, "rotY": 0, "rotZ": 0,
+      "color": "<#RRGGBB>",
+      "material": "<'matte' | 'wood' | 'metal' | 'glass' | 'glow'>"
+    }
+  ],
   "garden": {
     "style": "<'flower' | 'forest' | 'pool' | 'park' | 'none'>",
     "extras": ["<任意: 'trees', 'flowers', 'fence', 'pathway'>"]
@@ -65,7 +78,8 @@ const EXTERNAL_AI_PROMPT = `あなたは子どもの描いた絵から3Dの家�
 }
 
 【使える家具 type 一覧】
-"sofa", "table", "tv_unit", "bed", "study_desk", "chair", "kitchen", "bathtub", "bookshelf", "plant", "lamp", "blocks"`;
+"sofa", "table", "tv_unit", "bed", "study_desk", "chair", "kitchen", "bathtub", "bookshelf", "plant", "lamp", "blocks"
+※ 家具一覧にない子ども特有の造形（滑り台・塔・星・看板・池・秘密基地など）は customShapes[] で自由に組み立ててください。`;
 
 const SAMPLE_HOUSES = [
   {
@@ -1039,6 +1053,8 @@ function applyJsonString(raw) {
       colors: { wall: '#FFF4D9', roof: '#E85A4F', door: '#8D5524', windowFrame: '#FFFFFF', ...parsed.colors },
       interior: { style: 'natural', rooms: ['living'], ...parsed.interior },
       rooms: Array.isArray(parsed.rooms) ? parsed.rooms : undefined,
+      floorGrids: Array.isArray(parsed.floorGrids) ? parsed.floorGrids : undefined,
+      customShapes: Array.isArray(parsed.customShapes) ? parsed.customShapes : undefined,
       garden: { style: 'flower', extras: [], ...parsed.garden },
       customFurniture: Array.isArray(parsed.customFurniture) ? parsed.customFurniture : []
     };
@@ -1091,7 +1107,7 @@ document.getElementById('btn-copy-prompt').onclick = async () => {
 };
 
 // Init
-const APP_VERSION = 'v2.1.0';
+const APP_VERSION = 'v2.2.0';
 const verEl = document.getElementById('app-version-badge');
 if (verEl) verEl.textContent = APP_VERSION;
 
