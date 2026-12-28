@@ -275,6 +275,7 @@ let lampBulbs = [];
 let colliders = [];
 let animatedDoors = [];
 let stairZones = [];
+let swayTrees = [];
 let builtMeta = [];
 let smokeAnchor = { enabled: false, x: 0, y: 0, z: 0 };
 let baseH = 0.35;
@@ -379,6 +380,7 @@ function rebuildTown() {
   colliders = [];
   animatedDoors = [];
   stairZones = [];
+  swayTrees = [];
   builtMeta = [];
   smokeAnchor = { enabled: false, x: 0, y: 0, z: 0 };
 
@@ -391,6 +393,7 @@ function rebuildTown() {
     colliders.push(...built.colliders);
     animatedDoors.push(...built.animatedDoors);
     stairZones.push(...built.stairZones);
+    swayTrees.push(...(built.swayTrees || []));
     builtMeta.push({ offsetX, width: built.width, depth: built.depth, baseH: built.baseH });
     if (idx === activeHouseIndex && built.smokeAnchor.enabled) {
       smokeAnchor = built.smokeAnchor;
@@ -567,6 +570,13 @@ function animate(now) {
   updateDoors(dt);
   updateSmoke(dt);
   enemySystem.update(dt, player);
+
+  // Gentle wind sway for trees
+  const tSec = now * 0.0014;
+  for (const st of swayTrees) {
+    st.obj.rotation.z = Math.sin(tSec + st.phase) * 0.045;
+    st.obj.rotation.x = Math.cos(tSec * 0.8 + st.phase) * 0.03;
+  }
 
   if (viewMode === 'orbit') {
     const ex = orbit.targetX + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist;

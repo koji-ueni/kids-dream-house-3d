@@ -648,8 +648,9 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
     }
   }
 
-  // Garden
-  buildGarden(root, W, D, gardenStyle);
+  // Garden (with instanced grass, pebbles & swaying trees)
+  const swayTrees = [];
+  buildGarden(root, W, D, gardenStyle, swayTrees);
 
   // Shift world-space metadata by offsetX for multi-house support
   if (offsetX !== 0) {
@@ -669,7 +670,7 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
     }
   }
 
-  return { root, indoorLights, lampBulbs, smokeAnchor, baseH, floorH, colliders, animatedDoors, stairZones, width: W, depth: D, offsetX };
+  return { root, indoorLights, lampBulbs, smokeAnchor, baseH, floorH, colliders, animatedDoors, stairZones, swayTrees, width: W, depth: D, offsetX };
 }
 
 function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, st, totalFloors, stairX, stairW, stairZStart, stairZEnd) {
@@ -769,27 +770,58 @@ function buildInterior(root, colliders, stairZones, floorIdx, y0, floorH, W, D, 
   }
 }
 
-function addTree(root, x, z, scale = 1) {
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#7f4f24', roughness: 0.92 });
-  const leafMat1 = new THREE.MeshStandardMaterial({ color: '#38b000', roughness: 0.85 });
-  const leafMat2 = new THREE.MeshStandardMaterial({ color: '#70e000', roughness: 0.85 });
+function addTree(root, x, z, scale = 1, swayList = null) {
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#6f4e37', roughness: 0.94 });
+  const leafColors = ['#2d6a4f', '#40916c', '#52b788', '#74c69d'];
 
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.28 * scale, 2.0 * scale, 10), trunkMat);
-  trunk.position.set(x, 1.0 * scale, z);
+  const tree = new THREE.Group();
+  tree.position.set(x, 0, z);
+
+  // Main trunk
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.3 * scale, 2.2 * scale, 10), trunkMat);
+  trunk.position.y = 1.1 * scale;
   trunk.castShadow = true;
   trunk.receiveShadow = true;
-  root.add(trunk);
+  tree.add(trunk);
 
-  const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15 * scale, 1), leafMat1);
-  c1.position.set(x, 2.4 * scale, z);
-  c1.castShadow = true;
-  c1.receiveShadow = true;
-  root.add(c1);
+  // Two natural branches
+  const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * scale, 0.12 * scale, 1.1 * scale, 7), trunkMat);
+  b1.position.set(0.32 * scale, 1.85 * scale, 0.1 * scale);
+  b1.rotation.z = -0.55;
+  b1.castShadow = true;
+  tree.add(b1);
 
-  const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85 * scale, 1), leafMat2);
-  c2.position.set(x + 0.4 * scale, 3.2 * scale, z - 0.2 * scale);
-  c2.castShadow = true;
-  root.add(c2);
+  const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * scale, 0.11 * scale, 1.0 * scale, 7), trunkMat);
+  b2.position.set(-0.3 * scale, 1.75 * scale, -0.15 * scale);
+  b2.rotation.z = 0.52;
+  b2.rotation.x = -0.25;
+  b2.castShadow = true;
+  tree.add(b2);
+
+  // Layered canopy group (sways gently in the wind)
+  const canopy = new THREE.Group();
+  canopy.position.set(0, 2.4 * scale, 0);
+  const puffs = [
+    [0, 0.2, 0, 1.15, 0],
+    [0.65, -0.1, 0.2, 0.85, 1],
+    [-0.62, -0.15, -0.25, 0.82, 2],
+    [0.15, 0.85, -0.1, 0.78, 3],
+    [-0.2, 0.35, 0.58, 0.75, 1]
+  ];
+  for (const [px, py, pz, r, ci] of puffs) {
+    const mat = new THREE.MeshStandardMaterial({ color: leafColors[ci], roughness: 0.85 });
+    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r * scale, 1), mat);
+    m.position.set(px * scale, py * scale, pz * scale);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    canopy.add(m);
+  }
+  tree.add(canopy);
+  root.add(tree);
+
+  if (swayList) {
+    swayList.push({ obj: canopy, phase: x * 0.7 + z * 0.5 });
+  }
 }
 
 function addFlower(root, x, z, color) {
@@ -806,11 +838,78 @@ function addFlower(root, x, z, color) {
   root.add(dot);
 }
 
-function buildGarden(root, W, D, style) {
+function buildGarden(root, W, D, style, swayTrees = []) {
   // Mailbox next to front pathway
   const mb = createMailbox();
   mb.position.set(1.85, 0, D / 2 + 5.8);
   root.add(mb);
+
+  // Instanced 3D Grass Tufts & Pebbles around the house (excluding house footprint & pathway)
+  const grassCount = 320;
+  const grassGeo = new THREE.ConeGeometry(0.055, 0.34, 4);
+  grassGeo.translate(0, 0.17, 0);
+  const grassMat = new THREE.MeshStandardMaterial({ color: '#4ea832', roughness: 0.9 });
+  const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
+  grassMesh.receiveShadow = true;
+
+  const pebbleCount = 55;
+  const pebbleGeo = new THREE.DodecahedronGeometry(0.09, 0);
+  const pebbleMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.85 });
+  const pebbleMesh = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleCount);
+  pebbleMesh.castShadow = true;
+  pebbleMesh.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const isClearYard = (x, z) => {
+    if (Math.abs(x) < W / 2 + 0.8 && Math.abs(z) < D / 2 + 0.8) return false;
+    if (z > D / 2 && z < D / 2 + 10.5 && Math.abs(x) < 1.6) return false;
+    return true;
+  };
+
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  const rangeX = W / 2 + 7.2;
+  const rangeZ = D / 2 + 7.2;
+  for (let i = 0; i < grassCount; i++) {
+    let gx = (rand() * 2 - 1) * rangeX;
+    let gz = (rand() * 2 - 1) * rangeZ;
+    let tries = 0;
+    while (!isClearYard(gx, gz) && tries++ < 8) {
+      gx = (rand() * 2 - 1) * rangeX;
+      gz = (rand() * 2 - 1) * rangeZ;
+    }
+    dummy.position.set(gx, 0, gz);
+    dummy.rotation.set((rand() - 0.5) * 0.25, rand() * Math.PI * 2, (rand() - 0.5) * 0.25);
+    const s = 0.7 + rand() * 0.85;
+    dummy.scale.set(s, s, s);
+    dummy.updateMatrix();
+    grassMesh.setMatrixAt(i, dummy.matrix);
+  }
+  grassMesh.instanceMatrix.needsUpdate = true;
+  root.add(grassMesh);
+
+  for (let i = 0; i < pebbleCount; i++) {
+    let px = (rand() * 2 - 1) * rangeX;
+    let pz = (rand() * 2 - 1) * rangeZ;
+    let tries = 0;
+    while (!isClearYard(px, pz) && tries++ < 8) {
+      px = (rand() * 2 - 1) * rangeX;
+      pz = (rand() * 2 - 1) * rangeZ;
+    }
+    dummy.position.set(px, 0.04, pz);
+    dummy.rotation.set(rand() * Math.PI, rand() * Math.PI, 0);
+    const sx = 0.6 + rand() * 1.1;
+    const sy = 0.35 + rand() * 0.4;
+    dummy.scale.set(sx, sy, sx);
+    dummy.updateMatrix();
+    pebbleMesh.setMatrixAt(i, dummy.matrix);
+  }
+  pebbleMesh.instanceMatrix.needsUpdate = true;
+  root.add(pebbleMesh);
 
   if (style === 'none') return;
   const fx = W / 2 + 3.2;
@@ -821,9 +920,7 @@ function buildGarden(root, W, D, style) {
   const halfFX = W / 2 + 7.5;
   const halfFZ = D / 2 + 7.5;
   for (let x = -halfFX; x <= halfFX; x += 1.2) {
-    // Back fence
     addBox(root, 0.1, 0.85, 0.08, fenceMat, x, 0.425, -halfFZ, true, false);
-    // Front fence (skip walkway entrance)
     if (Math.abs(x) > 2.2) {
       addBox(root, 0.1, 0.85, 0.08, fenceMat, x, 0.425, halfFZ, true, false);
     }
@@ -850,15 +947,15 @@ function buildGarden(root, W, D, style) {
       if (z > D / 2 && Math.abs(x) < 2.4) continue;
       addFlower(root, x, z, palette[i % palette.length]);
     }
-    addTree(root, -fx - 1.5, -fz + 1, 1.05);
-    addTree(root, fx + 1.5, -fz + 1, 0.95);
+    addTree(root, -fx - 1.5, -fz + 1, 1.05, swayTrees);
+    addTree(root, fx + 1.5, -fz + 1, 0.95, swayTrees);
   } else if (style === 'forest') {
     const spots = [
       [-fx - 1, -fz], [-fx - 2.2, 0], [-fx - 1, fz],
       [fx + 1, -fz], [fx + 2.2, 0.5], [fx + 1, fz],
       [-3, -fz - 2.2], [3, -fz - 2.2]
     ];
-    spots.forEach(([x, z], idx) => addTree(root, x, z, 0.9 + (idx % 3) * 0.25));
+    spots.forEach(([x, z], idx) => addTree(root, x, z, 0.9 + (idx % 3) * 0.25, swayTrees));
   } else if (style === 'pool') {
     const px = W / 2 + 4.4, pz = 0.5;
     const deckMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.7 });
@@ -882,7 +979,7 @@ function buildGarden(root, W, D, style) {
     top.position.set(px + 3.2, 2.45, pz - 1.4);
     top.castShadow = true;
     root.add(top);
-    addTree(root, -fx - 1, -fz + 1, 1.0);
+    addTree(root, -fx - 1, -fz + 1, 1.0, swayTrees);
   } else if (style === 'park') {
     const redMat = new THREE.MeshStandardMaterial({ color: '#ff595e', roughness: 0.5 });
     const metalMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.6, roughness: 0.3 });
@@ -899,7 +996,7 @@ function buildGarden(root, W, D, style) {
     const sandMat = new THREE.MeshStandardMaterial({ color: '#f4e285', roughness: 0.98 });
     addBox(root, 3.2, 0.34, 3.2, woodMat, W / 2 + 3.8, 0.17, 1.5);
     addBox(root, 2.8, 0.3, 2.8, sandMat, W / 2 + 3.8, 0.21, 1.5, false, true);
-    addTree(root, fx + 1, -fz, 1.0);
+    addTree(root, fx + 1, -fz, 1.0, swayTrees);
   }
 }
 
