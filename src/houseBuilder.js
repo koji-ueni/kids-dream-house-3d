@@ -451,55 +451,76 @@ export function buildHouseScene(houseData, cutaway = false, offsetX = 0) {
       }
     }
 
-    // Interior Partition Wall with Animated Interior Door!
-    const partX = -0.35;
-    const partDoorZ = 0.2;
-    const partDoorW = 1.45;
-    const partDoorH = 2.25;
-    const partT = 0.16;
-    const backSegLen = (partDoorZ - partDoorW / 2) - (-D / 2 + wallT / 2);
-    const frontSegLen = (D / 2 - wallT / 2) - (partDoorZ + partDoorW / 2);
+    // Dynamic Interior Partition Walls based on structure.layout or rooms[] count!
+    const floorRoomsForLayout = Array.isArray(houseData.rooms)
+      ? houseData.rooms.filter(r => (r.floor || 1) === f + 1 && r.zone !== 'under_stairs')
+      : [];
+    let floorLayout = st.layout || (floorRoomsForLayout.length >= 3 ? 'three_rooms' : floorRoomsForLayout.length === 1 ? 'open' : 'split_lr');
 
-    if (backSegLen > 0.3) {
-      const bz = -D / 2 + wallT / 2 + backSegLen / 2;
-      addBox(root, partT, floorH, backSegLen, innerWallMat, partX, yMid, bz);
-      addBox(root, partT + 0.04, 0.12, backSegLen, trimMat, partX, y0 + 0.19, bz, false, true);
-      addCollider(colliders, partX, bz, partT + 0.15, backSegLen, f);
-    }
-    if (frontSegLen > 0.3) {
-      const fz = partDoorZ + partDoorW / 2 + frontSegLen / 2;
-      addBox(root, partT, floorH, frontSegLen, innerWallMat, partX, yMid, fz);
-      addBox(root, partT + 0.04, 0.12, frontSegLen, trimMat, partX, y0 + 0.19, fz, false, true);
-      addCollider(colliders, partX, fz, partT + 0.15, frontSegLen, f);
-    }
-    // Framed picture art on living room partition wall
-    if (f === 0 && backSegLen > 1.2) {
-      const artZ = -D / 2 + wallT / 2 + backSegLen * 0.5;
-      addBox(root, 0.05, 0.72, 0.92, doorMat, partX - partT / 2 - 0.02, y0 + 1.68, artZ, false, false);
-      const artMat = new THREE.MeshStandardMaterial({ color: intStyle.accent, roughness: 0.6 });
-      addBox(root, 0.02, 0.58, 0.78, artMat, partX - partT / 2 - 0.045, y0 + 1.68, artZ, false, false);
-    }
+    const buildVerticalPartition = (px, doorZ) => {
+      const pDoorW = 1.45;
+      const pDoorH = 2.25;
+      const pT = 0.16;
+      const bLen = (doorZ - pDoorW / 2) - (-D / 2 + wallT / 2);
+      const fLen = (D / 2 - wallT / 2) - (doorZ + pDoorW / 2);
+      if (bLen > 0.3) {
+        const bz = -D / 2 + wallT / 2 + bLen / 2;
+        addBox(root, pT, floorH, bLen, innerWallMat, px, yMid, bz);
+        addBox(root, pT + 0.04, 0.12, bLen, trimMat, px, y0 + 0.19, bz, false, true);
+        addCollider(colliders, px, bz, pT + 0.15, bLen, f);
+      }
+      if (fLen > 0.3) {
+        const fz = doorZ + pDoorW / 2 + fLen / 2;
+        addBox(root, pT, floorH, fLen, innerWallMat, px, yMid, fz);
+        addBox(root, pT + 0.04, 0.12, fLen, trimMat, px, y0 + 0.19, fz, false, true);
+        addCollider(colliders, px, fz, pT + 0.15, fLen, f);
+      }
+      addBox(root, pT, floorH - pDoorH, pDoorW, innerWallMat, px, y0 + pDoorH + (floorH - pDoorH) / 2, doorZ);
+      addBox(root, pT + 0.06, pDoorH, 0.09, frameMat, px, y0 + pDoorH / 2, doorZ - pDoorW / 2);
+      addBox(root, pT + 0.06, pDoorH, 0.09, frameMat, px, y0 + pDoorH / 2, doorZ + pDoorW / 2);
+      addBox(root, pT + 0.06, 0.09, pDoorW + 0.1, frameMat, px, y0 + pDoorH, doorZ);
 
-    addBox(root, partT, floorH - partDoorH, partDoorW, innerWallMat, partX, y0 + partDoorH + (floorH - partDoorH) / 2, partDoorZ);
-    addBox(root, partT + 0.06, partDoorH, 0.09, frameMat, partX, y0 + partDoorH / 2, partDoorZ - partDoorW / 2);
-    addBox(root, partT + 0.06, partDoorH, 0.09, frameMat, partX, y0 + partDoorH / 2, partDoorZ + partDoorW / 2);
-    addBox(root, partT + 0.06, 0.09, partDoorW + 0.1, frameMat, partX, y0 + partDoorH, partDoorZ);
+      const pPivot = new THREE.Group();
+      pPivot.position.set(px, y0, doorZ - pDoorW / 2 + 0.05);
+      const leafW = pDoorW - 0.1;
+      addBox(pPivot, 0.08, pDoorH - 0.06, leafW, innerDoorMat, 0, pDoorH / 2, leafW / 2);
+      addBox(pPivot, 0.16, 0.1, 0.1, knobMat, 0, 1.0, leafW - 0.18);
+      root.add(pPivot);
+      animatedDoors.push({
+        pivot: pPivot, hingeX: px, hingeZ: doorZ,
+        closedAngle: 0, openAngle: Math.PI * 0.52, currentAngle: 0, floor: f
+      });
+    };
 
-    const intDoorPivot = new THREE.Group();
-    intDoorPivot.position.set(partX, y0, partDoorZ - partDoorW / 2 + 0.05);
-    const intLeafW = partDoorW - 0.1;
-    addBox(intDoorPivot, 0.08, partDoorH - 0.06, intLeafW, innerDoorMat, 0, partDoorH / 2, intLeafW / 2);
-    addBox(intDoorPivot, 0.16, 0.1, 0.1, knobMat, 0, 1.0, intLeafW - 0.18);
-    root.add(intDoorPivot);
-    animatedDoors.push({
-      pivot: intDoorPivot,
-      hingeX: partX,
-      hingeZ: partDoorZ,
-      closedAngle: 0,
-      openAngle: Math.PI * 0.52,
-      currentAngle: 0,
-      floor: f
-    });
+    if (floorLayout === 'split_lr') {
+      buildVerticalPartition(-0.35, 0.2);
+    } else if (floorLayout === 'three_rooms') {
+      buildVerticalPartition(-W * 0.17, 0.2);
+      buildVerticalPartition(W * 0.17, 0.2);
+    } else if (floorLayout === 'split_fb') {
+      // Horizontal front/back partition with center door
+      const pz = -0.25;
+      const pDoorX = 0;
+      const pDoorW = 1.6;
+      const pDoorH = 2.25;
+      const pT = 0.16;
+      const lLen = (pDoorX - pDoorW / 2) - (-W / 2 + wallT / 2);
+      const rLen = (W / 2 - wallT / 2) - (pDoorX + pDoorW / 2);
+      if (lLen > 0.3) {
+        const lx = -W / 2 + wallT / 2 + lLen / 2;
+        addBox(root, lLen, floorH, pT, innerWallMat, lx, yMid, pz);
+        addBox(root, lLen, 0.12, pT + 0.04, trimMat, lx, y0 + 0.19, pz, false, true);
+        addCollider(colliders, lx, pz, lLen, pT + 0.15, f);
+      }
+      if (rLen > 0.3) {
+        const rx = pDoorX + pDoorW / 2 + rLen / 2;
+        addBox(root, rLen, floorH, pT, innerWallMat, rx, yMid, pz);
+        addBox(root, rLen, 0.12, pT + 0.04, trimMat, rx, y0 + 0.19, pz, false, true);
+        addCollider(colliders, rx, pz, rLen, pT + 0.15, f);
+      }
+      addBox(root, pDoorW, floorH - pDoorH, pT, innerWallMat, pDoorX, y0 + pDoorH + (floorH - pDoorH) / 2, pz);
+    }
+    // floorLayout === 'open' -> no interior partition walls (wide open room!)
 
     // Balcony
     if (f === 1 && st.balcony) {

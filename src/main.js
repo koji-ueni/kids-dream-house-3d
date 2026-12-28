@@ -7,85 +7,60 @@ import { EnemySystem } from './enemySystem.js';
 // 1. EXTERNAL AI PROMPT & SAMPLE JSON DATA
 // =========================================================================
 const EXTERNAL_AI_PROMPT = `あなたは子どもの描いた絵から3Dの家データを設計する建築アシスタントです。
-添付された「子どもが描いた家の絵」をよく観察し、外観だけでなく、断面図や室内に描かれた部屋・階段・家具・色まで限りなく拾い上げて、家として破綻しない以下のJSONフォーマット（v2）に変換して出力してください。
+添付された「子どもが描いた家の絵」をよく観察し、外観だけでなく、断面図や室内に描かれた部屋・階段・家具・色まで限りなく拾い上げて、家として破綻しない以下のJSONフォーマットに変換して出力してください。
 
-【出力ルール】
+【重要ルール】
 - 必ず有効なJSONのみを \`\`\`json ... \`\`\` のコードブロックで出力してください。
-- 絵に描かれていない項目は、絵の雰囲気に合う自然な値で補完してください。
-- 部屋は絶対座標ではなく \`zone\` ("left" | "center" | "center-right" | "right" | "under_stairs") で指定し、家具が壁にめり込まないようにしてください。
+- 以下のスキーマ内の型・選択肢は「書式」であり固定値ではありません。階数・屋根・間取り(layout)・部屋数・家具は**必ず添付された絵を見て毎回ゼロから判断**してください。
 - 色はすべて "#RRGGBB" 形式の16進数カラーコードにしてください。
 
-【JSONスキーマ (v2)】
+【JSONスキーマ】
 {
-  "title": "家の名前（子どもが喜ぶ日本語タイトル）",
-  "description": "絵から読み取った特徴のひとこと説明",
+  "title": "<文字列: 絵に合う家の名前>",
+  "description": "<文字列: 絵から読み取った特徴のひとこと説明>",
   "structure": {
-    "width": 12,               // 横幅: 6〜16
-    "depth": 8,                // 奥行き: 6〜14
-    "floors": 2,               // 階数: 1〜3
-    "roofType": "asymmetric",  // "gable"(三角) | "pyramid"(とんがり) | "flat"(平屋根) | "castle"(お城) | "asymmetric"(左斜め瓦+右平屋根)
-    "wallMaterial": "plaster", // "plaster"(塗り壁) | "brick"(レンガ) | "wood"(木目)
-    "chimney": false,
-    "balcony": false,
+    "width": "<数値: 6〜16>",
+    "depth": "<数値: 6〜14>",
+    "floors": "<整数: 1〜3（1階建てなら1、2階建てなら2、3階建てなら3）>",
+    "layout": "<'open'(壁なし広々) | 'split_lr'(左右2部屋) | 'split_fb'(前後2部屋) | 'three_rooms'(3部屋)>",
+    "roofType": "<'gable'(三角) | 'pyramid'(とんがり) | 'flat'(平屋根) | 'castle'(お城) | 'asymmetric'(左斜め瓦+右平屋根)>",
+    "wallMaterial": "<'plaster'(塗り壁) | 'brick'(レンガ) | 'wood'(木目)>",
+    "chimney": "<true | false>",
+    "balcony": "<true | false>",
     "stairs": {
-      "type": "switchback",       // "straight"(直階段) | "switchback"(折り返し・縦格子手すり)
-      "railing": "vertical_slats",// "normal" | "vertical_slats"
-      "underStairsRoom": "bathroom" // "none" | "bathroom"(階段下のお風呂)
+      "type": "<'straight'(直階段) | 'switchback'(折り返し)>",
+      "railing": "<'normal' | 'vertical_slats'(縦格子手すり)>",
+      "underStairsRoom": "<'none' | 'bathroom'(階段下のお風呂)>"
     }
   },
   "openings": {
-    "doorPosition": "center", // "center" | "left" | "right"
-    "doorStyle": "double",    // "normal" | "arch" | "double"
+    "doorPosition": "<'center' | 'left' | 'right'>",
+    "doorStyle": "<'normal' | 'arch' | 'double'>",
     "windows": [
-      { "side": "front", "floor": 1, "count": 2, "shape": "square" },
-      { "side": "front", "floor": 2, "count": 3, "shape": "square" },
-      { "side": "left",  "floor": 1, "count": 2, "shape": "square" },
-      { "side": "right", "floor": 1, "count": 2, "shape": "square" }
+      { "side": "<'front'|'back'|'left'|'right'>", "floor": "<1〜3>", "count": "<1〜4>", "shape": "<'square'|'round'|'arch'>" }
     ]
   },
   "colors": {
-    "wall": "#F5F5F0",
-    "roof": "#7A746E",
-    "door": "#E5E7EB",
-    "windowFrame": "#374151"
+    "wall": "<#RRGGBB>",
+    "roof": "<#RRGGBB>",
+    "door": "<#RRGGBB>",
+    "windowFrame": "<#RRGGBB>"
   },
   "interior": {
-    "style": "modern" // "natural" | "pop" | "princess" | "modern"
+    "style": "<'natural' | 'pop' | 'princess' | 'modern'>"
   },
   "rooms": [
     {
-      "floor": 1,
-      "zone": "center-right",
+      "floor": "<整数: 1〜floors>",
+      "zone": "<'left' | 'center' | 'center-right' | 'right' | 'under_stairs'>",
       "furniture": [
-        { "type": "tv_unit", "color": "#2A9D8F", "placement": "center" }
-      ]
-    },
-    {
-      "floor": 2,
-      "zone": "left",
-      "furniture": [
-        { "type": "study_desk", "placement": "left" },
-        { "type": "bed", "placement": "right" }
-      ]
-    },
-    {
-      "floor": 2,
-      "zone": "center",
-      "furniture": [
-        { "type": "chair", "color": "#DC2626", "count": 2, "placement": "center" }
-      ]
-    },
-    {
-      "floor": 2,
-      "zone": "right",
-      "furniture": [
-        { "type": "kitchen", "placement": "back" }
+        { "type": "<下の家具一覧から選択>", "color": "<任意 #RRGGBB>", "count": "<1〜4>", "placement": "<'center' | 'back' | 'left' | 'right'>" }
       ]
     }
   ],
   "garden": {
-    "style": "flower", // "flower" | "forest" | "pool" | "park" | "none"
-    "extras": ["trees", "flowers", "fence", "pathway"]
+    "style": "<'flower' | 'forest' | 'pool' | 'park' | 'none'>",
+    "extras": ["<任意: 'trees', 'flowers', 'fence', 'pathway'>"]
   }
 }
 
@@ -1116,7 +1091,7 @@ document.getElementById('btn-copy-prompt').onclick = async () => {
 };
 
 // Init
-const APP_VERSION = 'v2.0.0';
+const APP_VERSION = 'v2.1.0';
 const verEl = document.getElementById('app-version-badge');
 if (verEl) verEl.textContent = APP_VERSION;
 
