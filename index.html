@@ -3,6 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="ドリームハウス" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
   <title>こどもドリームハウス 3D</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script type="importmap">
@@ -48,6 +55,7 @@
   <header class="border-b border-[var(--border)] bg-[var(--card)] px-2.5 py-2 flex items-center justify-between gap-1.5 shrink-0 z-20">
     <div class="flex items-center gap-1.5 min-w-0">
       <span class="text-lg shrink-0" aria-hidden="true">🏠</span>
+      <span id="app-version-badge" class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)] shrink-0">v2.0.0</span>
       <div class="min-w-0 hidden sm:block">
         <h1 class="text-xs font-bold leading-tight truncate">こどもドリームハウス 3D</h1>
         <p id="house-subtitle" class="text-[11px] text-[var(--muted-foreground)] truncate">JSONから3Dのおうちを建てて探検しよう</p>

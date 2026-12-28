@@ -1116,6 +1116,16 @@ document.getElementById('btn-copy-prompt').onclick = async () => {
 };
 
 // Init
+const APP_VERSION = 'v2.0.0';
+const verEl = document.getElementById('app-version-badge');
+if (verEl) verEl.textContent = APP_VERSION;
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
 rebuildTown();
 syncUI();
 requestAnimationFrame(animate);
