@@ -1160,22 +1160,134 @@ function buildGarden(root, W, D, style, swayTrees = []) {
 
 export function createCharacter() {
   const g = new THREE.Group();
-  const pantsMat = new THREE.MeshStandardMaterial({ color: '#2b59c3', roughness: 0.8 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: '#ff6b6b', roughness: 0.75 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: '#ffd6a5', roughness: 0.7 });
-  const capMat = new THREE.MeshStandardMaterial({ color: '#ffbe0b', roughness: 0.6 });
-  const eyeMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.3 });
+  const bodyRoot = new THREE.Group();
+  g.add(bodyRoot);
 
-  const leftLeg = addBox(g, 0.22, 0.68, 0.24, pantsMat, -0.17, 0.34, 0);
-  const rightLeg = addBox(g, 0.22, 0.68, 0.24, pantsMat, 0.17, 0.34, 0);
-  addBox(g, 0.6, 0.66, 0.34, shirtMat, 0, 1.0, 0);
-  const leftArm = addBox(g, 0.18, 0.56, 0.2, skinMat, -0.43, 0.98, 0);
-  const rightArm = addBox(g, 0.18, 0.56, 0.2, skinMat, 0.43, 0.98, 0);
-  addBox(g, 0.5, 0.5, 0.5, skinMat, 0, 1.62, 0);
-  addBox(g, 0.54, 0.15, 0.54, capMat, 0, 1.92, 0);
-  addBox(g, 0.5, 0.06, 0.22, capMat, 0, 1.86, 0.32);
-  addBox(g, 0.07, 0.07, 0.04, eyeMat, -0.12, 1.64, 0.26, false, false);
-  addBox(g, 0.07, 0.07, 0.04, eyeMat, 0.12, 1.64, 0.26, false, false);
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#ffdbb5', roughness: 0.65 });
+  const cheekMat = new THREE.MeshStandardMaterial({ color: '#ff9eaa', roughness: 0.8 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: '#4a3222', roughness: 0.85 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: '#ff595e', roughness: 0.72 });
+  const overallMat = new THREE.MeshStandardMaterial({ color: '#2b59c3', roughness: 0.78 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55 });
+  const soleMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85 });
+  const capMat = new THREE.MeshStandardMaterial({ color: '#ffbe0b', roughness: 0.55 });
+  const bagMat = new THREE.MeshStandardMaterial({ color: '#10b981', roughness: 0.7 });
+  const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2 });
+  const eyeDarkMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.15 });
+  const buttonMat = new THREE.MeshStandardMaterial({ color: '#fde047', metalness: 0.4, roughness: 0.3 });
 
-  return { group: g, leftLeg, rightLeg, leftArm, rightArm };
+  // Helper to build a leg with hip pivot + sneaker
+  const makeLeg = (xOffset) => {
+    const hip = new THREE.Group();
+    hip.position.set(xOffset, 0.68, 0);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.52, 12), overallMat);
+    leg.position.y = -0.26;
+    leg.castShadow = true;
+    hip.add(leg);
+    // Sneaker
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.3), shoeMat);
+    shoe.position.set(0, -0.58, 0.05);
+    shoe.castShadow = true;
+    hip.add(shoe);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.045, 0.31), soleMat);
+    sole.position.set(0, -0.65, 0.05);
+    hip.add(sole);
+    bodyRoot.add(hip);
+    return hip;
+  };
+
+  const leftLeg = makeLeg(-0.15);
+  const rightLeg = makeLeg(0.15);
+
+  // Torso (rounded hoodie + denim overalls)
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.62, 14), shirtMat);
+  torso.position.y = 1.0;
+  torso.castShadow = true;
+  bodyRoot.add(torso);
+
+  const bib = addBox(bodyRoot, 0.34, 0.36, 0.08, overallMat, 0, 0.88, 0.23);
+  addBox(bodyRoot, 0.06, 0.06, 0.04, buttonMat, -0.11, 1.02, 0.27, false, false);
+  addBox(bodyRoot, 0.06, 0.06, 0.04, buttonMat, 0.11, 1.02, 0.27, false, false);
+
+  // Explorer Backpack (super cute from 3rd-person view!)
+  const backpack = new THREE.Group();
+  backpack.position.set(0, 1.02, -0.28);
+  addBox(backpack, 0.38, 0.44, 0.18, bagMat, 0, 0, 0);
+  addBox(backpack, 0.3, 0.18, 0.08, capMat, 0, -0.08, -0.1);
+  bodyRoot.add(backpack);
+
+  // Helper to build an arm with shoulder pivot + rounded hand
+  const makeArm = (xOffset) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(xOffset, 1.24, 0);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.42, 10), shirtMat);
+    sleeve.position.y = -0.21;
+    sleeve.castShadow = true;
+    shoulder.add(sleeve);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), skinMat);
+    hand.position.y = -0.46;
+    hand.castShadow = true;
+    shoulder.add(hand);
+    bodyRoot.add(shoulder);
+    return shoulder;
+  };
+
+  const leftArm = makeArm(-0.32);
+  const rightArm = makeArm(0.32);
+
+  // Head Group
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.62, 0);
+  bodyRoot.add(headGroup);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.29, 18, 16), skinMat);
+  head.castShadow = true;
+  headGroup.add(head);
+
+  // Ears
+  const earL = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), skinMat);
+  earL.position.set(-0.28, -0.02, 0);
+  headGroup.add(earL);
+  const earR = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), skinMat);
+  earR.position.set(0.28, -0.02, 0);
+  headGroup.add(earR);
+
+  // Hair (back & side tufts)
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+  hairBack.rotation.x = -0.35;
+  hairBack.position.set(0, 0.03, -0.04);
+  headGroup.add(hairBack);
+
+  // Baseball Cap (dome + brim + top button)
+  const capDome = new THREE.Mesh(new THREE.SphereGeometry(0.31, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), capMat);
+  capDome.position.y = 0.04;
+  capDome.castShadow = true;
+  headGroup.add(capDome);
+  const capBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.04, 14, 1, false, -Math.PI * 0.35, Math.PI * 0.7), capMat);
+  capBrim.position.set(0, 0.06, 0.14);
+  capBrim.castShadow = true;
+  headGroup.add(capBrim);
+  const capTop = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), shirtMat);
+  capTop.position.y = 0.35;
+  headGroup.add(capTop);
+
+  // Expressive Eyes + Highlights + Rosy Cheeks
+  for (const ex of [-0.1, 0.1]) {
+    const ew = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), eyeWhiteMat);
+    ew.position.set(ex, 0.02, 0.25);
+    headGroup.add(ew);
+    const ep = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), eyeDarkMat);
+    ep.position.set(ex, 0.02, 0.282);
+    headGroup.add(ep);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), eyeWhiteMat);
+    hl.position.set(ex + 0.014, 0.036, 0.308);
+    headGroup.add(hl);
+    // Cheek
+    const ck = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), cheekMat);
+    ck.scale.set(1.2, 0.7, 0.5);
+    ck.position.set(ex * 1.45, -0.06, 0.255);
+    headGroup.add(ck);
+  }
+
+  return { group: g, bodyRoot, headGroup, backpack, leftLeg, rightLeg, leftArm, rightArm };
 }

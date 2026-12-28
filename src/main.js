@@ -548,11 +548,21 @@ function updatePlayer(dt) {
   character.group.rotation.y = player.yaw;
   character.group.visible = viewMode !== 'fps';
 
-  const swing = player.moving ? Math.sin(player.walkPhase) * 0.5 : 0;
+  const swing = player.moving ? Math.sin(player.walkPhase) * 0.65 : 0;
   character.leftLeg.rotation.x = swing;
   character.rightLeg.rotation.x = -swing;
-  character.leftArm.rotation.x = -swing * 0.8;
-  character.rightArm.rotation.x = swing * 0.8;
+  character.leftArm.rotation.x = -swing * 0.85;
+  character.rightArm.rotation.x = swing * 0.85;
+  if (character.bodyRoot) {
+    const bounce = player.moving ? Math.abs(Math.sin(player.walkPhase)) * 0.06 : Math.sin(performance.now() * 0.003) * 0.015;
+    character.bodyRoot.position.y = bounce;
+  }
+  if (character.backpack) {
+    character.backpack.rotation.z = player.moving ? Math.sin(player.walkPhase) * 0.06 : 0;
+  }
+  if (character.headGroup) {
+    character.headGroup.rotation.x = -player.pitch * 0.35;
+  }
 }
 
 function updateSmoke(dt) {
@@ -1107,7 +1117,7 @@ document.getElementById('btn-copy-prompt').onclick = async () => {
 };
 
 // Init
-const APP_VERSION = 'v2.2.0';
+const APP_VERSION = 'v2.3.0';
 const verEl = document.getElementById('app-version-badge');
 if (verEl) verEl.textContent = APP_VERSION;
 
